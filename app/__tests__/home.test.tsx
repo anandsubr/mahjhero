@@ -31,9 +31,10 @@ vi.mock('../../components/Screen', async (importOriginal) => {
 });
 
 const push = vi.fn();
+const replace = vi.fn();
 vi.mock('expo-router', () => ({
   Redirect: ({ href }: { href: string }) => <div data-testid="redirect" data-href={href} />,
-  useRouter: () => ({ push, replace: vi.fn() }),
+  useRouter: () => ({ push, replace }),
   useFocusEffect: (cb: () => void | (() => void)) => {
     useEffect(cb, [cb]);
   },
@@ -42,21 +43,11 @@ vi.mock('expo-router', () => ({
 const SESSION = { session: { user: { id: 'me', email: 'me@example.com' } }, loading: false };
 vi.mock('../../lib/session', () => ({ useSession: () => SESSION }));
 
-const GUIDES = { isVisible: (_k: string) => false, dismiss: vi.fn() };
-vi.mock('../../lib/use-guides', () => ({ useGuides: () => GUIDES }));
 let personalUnread = 0;
 vi.mock('../../lib/use-unread', () => ({
   useUnreadCounts: () => ({ total: personalUnread, byClub: {}, personal: personalUnread }),
 }));
 vi.mock('../../lib/use-notifications-unread', () => ({ useNotificationsUnread: () => 2 }));
-
-const store = new Map<string, string>();
-vi.mock('@react-native-async-storage/async-storage', () => ({
-  default: {
-    getItem: async (k: string) => store.get(k) ?? null,
-    setItem: async (k: string, v: string) => void store.set(k, v),
-  },
-}));
 
 const NEEDS = {
   clubInvites: [], gameInvites: [], offers: [], alerts: [], busy: false, error: null,
@@ -79,14 +70,17 @@ const CLUB = {
 };
 let myClubs: unknown[] = [CLUB];
 let myNights: unknown[] = [];
+const fetchMyClubs = vi.fn(async () => myClubs);
+const fetchMyMahjNights = vi.fn(async () => myNights);
+const fetchMyRoles = vi.fn(async () => [{ club_id: 'c1', role: 'member' }]);
 vi.mock('../../lib/clubs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/clubs')>()),
-  fetchMyClubs: async () => myClubs,
-  fetchMyRoles: async () => [{ club_id: 'c1', role: 'member' }],
+  fetchMyClubs: () => fetchMyClubs(),
+  fetchMyRoles: () => fetchMyRoles(),
 }));
 vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/mahj-nights')>()),
-  fetchMyMahjNights: async () => myNights,
+  fetchMyMahjNights: () => fetchMyMahjNights(),
 }));
 vi.mock('../../lib/profile', () => ({
   fetchProfile: async () => ({ display_name: 'Anand' }),
@@ -104,37 +98,67 @@ const GAME = {
 
 beforeEach(() => {
   push.mockReset();
-  store.clear();
+  replace.mockReset();
   myClubs = [CLUB];
   myNights = [];
-  GUIDES.isVisible = () => false;
   fetchMyGames.mockReset();
+  fetchMyClubs.mockClear();
+  fetchMyMahjNights.mockClear();
+  fetchMyRoles.mockClear();
+  fetchClubsNextGame.mockReset();
   fetchClubsNextGame.mockResolvedValue({});
 });
 
-describe('HomeScreen', () => {
-  it('defaults to Games when something is upcoming', async () => {
+const NIGHT = {
+  clubId: 'n1', eventId: 'e2', title: 'Friday Mahj', linkToken: 'tok_night',
+  themeId: 'jade', startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
+  endsAt: new Date(Date.now() + 2 * 86_400_000 + 3 * 3_600_000).toISOString(),
+  timezone: 'America/New_York', area: 'Suwanee', cancelled: false,
+  isHost: false, rsvpStatus: 'maybe', goingCount: 5, seats: 8,
+};
+
+describe('HomeScreen (the Games tab)', () => {
+  it('lists upcoming games with no switch, filter or List/Calendar toggle', async () => {
     fetchMyGames.mockResolvedValue([GAME]);
     render(<HomeScreen />);
     expect(await screen.findByText('Tuesday game')).toBeTruthy();
-    expect(screen.queryByText(/upcoming across/)).toBeNull();
-    expect(screen.getByRole('button', { name: /^Games/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByText('2 of 8 seats')).toBeTruthy();
+    expect(screen.getByText('Going')).toBeTruthy();
+    expect(screen.queryByTestId('games-filter')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'List' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Groups/ })).toBeNull();
+    expect(screen.queryByText(/^Hosting \(/)).toBeNull();
+    // One section heading per week bucket in use; none carries a count.
+    const headings = screen
+      .getAllByRole('heading')
+      .map((h) => h.textContent)
+      .filter((t) => t === 'This week' || t === 'Next week' || t === 'Later');
+    expect(headings).toHaveLength(1);
   });
 
-  it("opens a club card on the club's Games section", async () => {
-    fetchMyGames.mockResolvedValue([]);
+  it('loads games, Mahj Nights and groups, and not the Groups-tab data', async () => {
+    fetchMyGames.mockResolvedValue([GAME]);
     render(<HomeScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Test Club\./ }));
-    expect(push).toHaveBeenCalledWith('/clubs/c1/games');
+    await screen.findByText('Tuesday game');
+    expect(fetchMyGames).toHaveBeenCalled();
+    expect(fetchMyMahjNights).toHaveBeenCalled();
+    expect(fetchMyClubs).toHaveBeenCalled();
+    expect(fetchMyRoles).not.toHaveBeenCalled();
+    expect(fetchClubsNextGame).not.toHaveBeenCalled();
+    expect(screen.queryByText('Join a group')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Test Club\./ })).toBeNull();
   });
 
-  const NIGHT = {
-    clubId: 'n1', eventId: 'e2', title: 'Friday Mahj', linkToken: 'tok_night',
-    themeId: 'jade', startsAt: new Date(Date.now() + 2 * 86_400_000).toISOString(),
-    endsAt: new Date(Date.now() + 2 * 86_400_000 + 3 * 3_600_000).toISOString(),
-    timezone: 'America/New_York', area: 'Suwanee', cancelled: false,
-    isHost: false, rsvpStatus: 'maybe', goingCount: 5, seats: 8,
-  };
+  it('opens the calendar from the Calendar button beside the first heading', async () => {
+    fetchMyGames.mockResolvedValue([GAME]);
+    render(<HomeScreen />);
+    await screen.findByText('Tuesday game');
+    const calendar = screen.getByRole('button', { name: 'Calendar' });
+    const firstHeading = calendar.parentElement!.querySelector('[role="heading"]');
+    expect(firstHeading?.textContent).toMatch(/^(This week|Next week|Later)$/);
+    fireEvent.click(calendar);
+    expect(push).toHaveBeenCalledWith('/calendar');
+  });
 
   it('lists a Mahj Night in Games, tagged with my answer, and opens its page', async () => {
     fetchMyGames.mockResolvedValue([GAME]);
@@ -144,44 +168,42 @@ describe('HomeScreen', () => {
     expect(screen.queryByText('Your Mahj Nights')).toBeNull();
     expect(screen.getByText('Mahj Night')).toBeTruthy();
     expect(screen.getByText('Maybe')).toBeTruthy();
-    expect(screen.getByText('5/8')).toBeTruthy();
+    expect(screen.getByText('5 of 8 seats')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Friday Mahj/ }));
     expect(push).toHaveBeenCalledWith('/e/tok_night');
   });
 
-  it('filters Games to what I am hosting', async () => {
-    fetchMyGames.mockResolvedValue([GAME]);
+  it('tags a Mahj Night I host as Hosting', async () => {
+    fetchMyGames.mockResolvedValue([]);
     myNights = [{ ...NIGHT, isHost: true, rsvpStatus: null }];
     render(<HomeScreen />);
-    await screen.findByText('Friday Mahj');
-    expect(screen.getByText('Tuesday game')).toBeTruthy();
-    expect(screen.getByText('All (2)')).toBeTruthy();
-    expect(screen.getByText('Hosting (1)')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: "Only games you're hosting" }));
-    expect(screen.queryByText('Tuesday game')).toBeNull();
-    expect(screen.getByText('Friday Mahj')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'All games' }));
-    expect(screen.getByText('Tuesday game')).toBeTruthy();
+    expect(await screen.findByText('Friday Mahj')).toBeTruthy();
+    expect(screen.getByText('Hosting')).toBeTruthy();
   });
 
-  it('has no filter when I host nothing', async () => {
-    fetchMyGames.mockResolvedValue([GAME]);
-    render(<HomeScreen />);
-    await screen.findByText('Tuesday game');
-    expect(screen.queryByTestId('games-filter')).toBeNull();
-  });
-
-  it('defaults to Clubs when nothing is upcoming', async () => {
+  it('shows "No games yet" to a member of a group with nothing upcoming', async () => {
     fetchMyGames.mockResolvedValue([]);
     render(<HomeScreen />);
-    expect(await screen.findByText('Join a group')).toBeTruthy();
-    expect(screen.getByText('Test Club')).toBeTruthy();
+    const empty = await screen.findByTestId('games-empty');
+    expect(empty.textContent).toContain('No games yet');
+    expect(screen.queryByText('What brings you here?')).toBeNull();
+  });
+
+  it('asks someone with no games and no groups what brings them here', async () => {
+    myClubs = [];
+    fetchMyGames.mockResolvedValue([]);
+    render(<HomeScreen />);
+    expect(await screen.findByText('What brings you here?')).toBeTruthy();
+    expect(screen.queryByTestId('games-empty')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Host a Mahj Night' }));
+    expect(push).toHaveBeenCalledWith('/nights/new');
+    fireEvent.click(screen.getByRole('button', { name: 'Start a group' }));
+    expect(push).toHaveBeenCalledWith('/clubs/new');
   });
 
   it('shows the feed error with Retry', async () => {
     fetchMyGames.mockResolvedValueOnce(null).mockResolvedValue([GAME]);
     render(<HomeScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Games/ }));
     expect(await screen.findByText('Could not load your games.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Tuesday game')).toBeTruthy();
@@ -199,6 +221,7 @@ describe('HomeScreen', () => {
   });
 
   it('has a Messages button before Alerts that opens the inbox', async () => {
+    fetchMyGames.mockResolvedValue([]);
     render(<HomeScreen />);
     const messages = await screen.findByRole('button', { name: 'Messages' });
     const alerts = screen.getByRole('button', { name: /Alerts/ });
@@ -210,6 +233,7 @@ describe('HomeScreen', () => {
   });
 
   it('labels the Messages button unread only when personal chats are unread', async () => {
+    fetchMyGames.mockResolvedValue([]);
     personalUnread = 3;
     try {
       render(<HomeScreen />);
@@ -219,70 +243,35 @@ describe('HomeScreen', () => {
     }
   });
 
-  it('switches to Calendar and remembers it', async () => {
+  it('draws the bottom bar with Games selected, Host a game and Groups', async () => {
     fetchMyGames.mockResolvedValue([GAME]);
     render(<HomeScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Calendar' }));
-    await waitFor(() => expect(store.get('home:myGamesMode:me')).toBe('calendar'));
-    expect(await screen.findByRole('button', { name: 'Next month' })).toBeTruthy();
-  });
-
-  it('asks a member with no groups what brings them here', async () => {
-    myClubs = [];
-    fetchMyGames.mockResolvedValue([]);
-    render(<HomeScreen />);
-    expect(await screen.findByText('What brings you here?')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Host a Mahj Night' }));
+    await screen.findByText('Tuesday game');
+    const games = screen.getByRole('tab', { name: 'Games' });
+    const groups = screen.getByRole('tab', { name: 'Groups' });
+    expect(games.getAttribute('aria-selected')).toBe('true');
+    expect(groups.getAttribute('aria-selected')).toBe('false');
+    fireEvent.click(screen.getByRole('button', { name: 'Host a game' }));
     expect(push).toHaveBeenCalledWith('/nights/new');
-    fireEvent.click(screen.getByRole('button', { name: 'Start a group' }));
-    expect(push).toHaveBeenCalledWith('/clubs/new');
+    fireEvent.click(groups);
+    expect(replace).toHaveBeenCalledWith('/groups');
   });
 
-  it('keeps Host a Mahj Night and Start a group above a member\'s groups', async () => {
-    fetchMyGames.mockResolvedValue([]);
-    render(<HomeScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Host a Mahj Night' }));
-    expect(push).toHaveBeenCalledWith('/nights/new');
-    expect(screen.queryByText('What brings you here?')).toBeNull();
-  });
-
-  it('restores a saved Calendar choice on mount', async () => {
-    store.set('home:myGamesMode:me', 'calendar');
-    fetchMyGames.mockResolvedValue([GAME]);
-    render(<HomeScreen />);
-    expect(await screen.findByRole('button', { name: 'Next month' })).toBeTruthy();
-  });
-
-  it('reloads the feed, clubs and needs-you data on pull to refresh', async () => {
+  it('reloads the feed, groups and needs-you data on pull to refresh', async () => {
     fetchMyGames.mockResolvedValue([GAME]);
     render(<HomeScreen />);
     await screen.findByText('Tuesday game');
 
     fetchMyGames.mockClear();
-    fetchClubsNextGame.mockClear();
+    fetchMyClubs.mockClear();
+    fetchMyMahjNights.mockClear();
     NEEDS.reload.mockClear();
 
     fireEvent.click(screen.getByLabelText('refresh-control'));
 
     await waitFor(() => expect(fetchMyGames).toHaveBeenCalled());
-    expect(fetchClubsNextGame).toHaveBeenCalled();
+    expect(fetchMyClubs).toHaveBeenCalled();
+    expect(fetchMyMahjNights).toHaveBeenCalled();
     expect(NEEDS.reload).toHaveBeenCalled();
-  });
-
-  it('shows Retry when a calendar month fails, and refetches the month', async () => {
-    store.set('home:myGamesMode:me', 'calendar');
-    let monthFails = true;
-    // The list feed spans 120 days; a calendar month spans at most 31.
-    fetchMyGames.mockImplementation(async (from: Date, to: Date) => {
-      const isMonth = to.getTime() - from.getTime() < 40 * 86_400_000;
-      if (isMonth && monthFails) return null;
-      return [GAME];
-    });
-    render(<HomeScreen />);
-    expect(await screen.findByText('Could not load your games.')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Next month' })).toBeNull();
-    monthFails = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByRole('button', { name: 'Next month' })).toBeTruthy();
   });
 });

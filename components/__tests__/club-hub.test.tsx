@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Club } from '../../lib/clubs';
 
@@ -31,7 +31,7 @@ const CLUB: Club = {
 function renderHeader(overrides: Partial<Parameters<typeof ClubHubHeader>[0]> = {}) {
   const props = {
     club: CLUB,
-    coverUrl: null,
+    memberCount: 12 as number | null,
     canManage: false,
     active: 'games' as const,
     onBack: vi.fn(),
@@ -43,6 +43,8 @@ function renderHeader(overrides: Partial<Parameters<typeof ClubHubHeader>[0]> = 
   return props;
 }
 
+const COPIED = 'Invite copied. Paste it into a text.';
+
 beforeEach(() => {
   shareClubCode.mockReset();
 });
@@ -52,39 +54,38 @@ afterEach(() => {
 });
 
 describe('ClubHubHeader', () => {
-  it('uses the club cover colour when there is no cover photo', () => {
-    renderHeader();
+  it('sits on the page background with no cover photo or scrim', () => {
+    renderHeader({ club: { ...CLUB, cover_path: 'c1/x.jpg' } });
     const header = screen.getByTestId('club-hub-header');
-    // accent[700] (#9e4626) -- the club's own cover_color, not the default green.
-    expect(getComputedStyle(header).backgroundColor).toBe('rgb(158, 70, 38)');
+    // colors.bg (#faf5ee), whatever the group's cover colour.
+    expect(getComputedStyle(header).backgroundColor).toBe('rgb(250, 245, 238)');
     expect(screen.queryByTestId('club-hub-cover-photo')).toBeNull();
+    expect(screen.queryByTestId('club-hub-scrim')).toBeNull();
   });
 
-  it('falls back to accent2[800] only for an unknown cover colour', () => {
-    renderHeader({ club: { ...CLUB, cover_color: 'not-a-colour' as Club['cover_color'] } });
-    // accent2[800] (#1d4d3d).
-    expect(getComputedStyle(screen.getByTestId('club-hub-header')).backgroundColor).toBe(
-      'rgb(29, 77, 61)',
-    );
-  });
-
-  it('shows the cover photo with a scrim when there is a cover URL', () => {
-    renderHeader({ coverUrl: 'https://example.com/cover.jpg' });
-    expect(screen.getByTestId('club-hub-cover-photo')).toBeTruthy();
-    const scrim = screen.getByTestId('club-hub-scrim');
-    // Linen & Jade §4: accent2[900] (#123328) at 48%.
-    expect(getComputedStyle(scrim).backgroundColor).toBe('rgba(18, 51, 40, 0.48)');
-  });
-
-  it('shows the club name and code', () => {
+  it('shows the group name as a heading and the member count, with no code line or Share pill', () => {
     renderHeader();
-    expect(screen.getByText('Riverside Mah Jongg')).toBeTruthy();
-    expect(screen.getByText('Group code: RIVER24')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Riverside Mah Jongg' })).toBeTruthy();
+    expect(screen.getByText('12 members')).toBeTruthy();
+    expect(screen.queryByText(/Group code/)).toBeNull();
+    expect(screen.queryByText('RIVER24')).toBeNull();
+    expect(screen.queryByText('Share')).toBeNull();
+  });
+
+  it('says "1 member" for one', () => {
+    renderHeader({ memberCount: 1 });
+    expect(screen.getByText('1 member')).toBeTruthy();
+  });
+
+  it('omits the subtitle while the member count is unknown', () => {
+    renderHeader({ memberCount: null });
+    expect(screen.queryByText(/members?$/)).toBeNull();
   });
 
   it('shows the settings gear only to organizers', () => {
     renderHeader({ canManage: false });
     expect(screen.queryByLabelText('Group settings')).toBeNull();
+    expect(screen.getByLabelText('Invite people to this group')).toBeTruthy();
   });
 
   it('gear and back call their handlers', () => {
@@ -95,32 +96,41 @@ describe('ClubHubHeader', () => {
     expect(props.onBack).toHaveBeenCalledTimes(1);
   });
 
-  it('Share calls shareClubCode and shows "Copied" for 2 seconds when copied', async () => {
+  it('share calls shareClubCode and shows the copied note for 2 seconds in place of the count', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     shareClubCode.mockResolvedValue('copied');
     renderHeader();
-    fireEvent.click(screen.getByLabelText('Share group code'));
+    fireEvent.click(screen.getByLabelText('Invite people to this group'));
     expect(shareClubCode).toHaveBeenCalledWith('Riverside Mah Jongg', 'RIVER24');
-    await waitFor(() => expect(screen.getByText('Copied')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(COPIED)).toBeTruthy());
+    expect(screen.queryByText('12 members')).toBeNull();
     act(() => {
       vi.advanceTimersByTime(2000);
     });
-    expect(screen.queryByText('Copied')).toBeNull();
-    expect(screen.getByText('Share')).toBeTruthy();
+    expect(screen.queryByText(COPIED)).toBeNull();
+    expect(screen.getByText('12 members')).toBeTruthy();
   });
 
-  it('announces the Share/Copied label politely', () => {
+  it('announces the subtitle politely', () => {
     renderHeader();
-    expect(screen.getByText('Share').getAttribute('aria-live')).toBe('polite');
+    expect(screen.getByText('12 members').getAttribute('aria-live')).toBe('polite');
   });
 
-  it('keeps "Share" when the native sheet was used', async () => {
+  it('keeps the member count when the native sheet was used', async () => {
     shareClubCode.mockResolvedValue('shared');
     renderHeader();
-    fireEvent.click(screen.getByLabelText('Share group code'));
+    fireEvent.click(screen.getByLabelText('Invite people to this group'));
     await waitFor(() => expect(shareClubCode).toHaveBeenCalled());
     await act(async () => {});
-    expect(screen.queryByText('Copied')).toBeNull();
+    expect(screen.queryByText(COPIED)).toBeNull();
+    expect(screen.getByText('12 members')).toBeTruthy();
+  });
+
+  it('shows the Ranks tab only when Advanced is on', () => {
+    renderHeader({ club: { ...CLUB, advanced_enabled: true } });
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual([
+      'Board', 'Games', 'Photos', 'Members', 'Ranks',
+    ]);
   });
 });
 
@@ -135,6 +145,18 @@ describe('SectionButtons', () => {
       'false', 'true', 'false', 'false', 'false',
     ]);
     expect(screen.getByRole('tablist')).toBeTruthy();
+  });
+
+  it('marks the active tab with ink text, not a filled pill', () => {
+    render(<SectionButtons active="games" onSelect={vi.fn()} />);
+    const games = screen.getByRole('tab', { name: 'Games' });
+    const board = screen.getByRole('tab', { name: 'Board' });
+    // No pill: the active tab has no background of its own.
+    expect(['', 'rgba(0, 0, 0, 0)', 'transparent']).toContain(getComputedStyle(games).backgroundColor);
+    // Ink (colors.text) for the active label, muted for the rest.
+    const colorOf = (tab: HTMLElement, label: string) =>
+      getComputedStyle(within(tab).getByText(label)).color;
+    expect(colorOf(games, 'Games')).not.toBe(colorOf(board, 'Board'));
   });
 
   it('calls onSelect with the tapped section', () => {

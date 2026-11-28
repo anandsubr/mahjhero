@@ -246,7 +246,7 @@ export default function FriendsScreen() {
                           busy && styles.dimmed,
                         ]}
                       >
-                        <PlusIcon size={14} color="#fff" />
+                        <PlusIcon size={14} color={colors.onPrimary} />
                         <Text style={styles.addText}>Add</Text>
                       </Pressable>
                     </View>
@@ -359,10 +359,10 @@ const styles = StyleSheet.create({
     height: 36,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
   },
-  addButtonActive: { backgroundColor: colors.accent[800] },
-  addText: { fontFamily: type.bodyBold, fontSize: 14, color: '#fff' },
+  addButtonActive: { backgroundColor: colors.primaryPressed },
+  addText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.onPrimary },
   dimmed: { opacity: 0.5 },
   search: {
     flexDirection: 'row',

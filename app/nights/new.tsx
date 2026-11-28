@@ -1,5 +1,5 @@
 import { Redirect, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import ErrorBanner from '../../components/ErrorBanner';
@@ -22,6 +22,7 @@ import {
 } from '../../components/GameForm';
 import Screen from '../../components/Screen';
 import { createMahjNight, type MoneyNorm } from '../../lib/mahj-nights';
+import { fetchMyClubs, fetchMyRoles } from '../../lib/clubs';
 import { DEFAULT_THEME_ID, NIGHT_THEMES } from '../../lib/themes';
 import { useSession } from '../../lib/session';
 import { dateToDateString } from '../../lib/time';
@@ -60,6 +61,24 @@ export default function NewMahjNightScreen() {
   const [money, setMoney] = useState<MoneyNorm>('none');
   const [moneyNote, setMoneyNote] = useState('');
   const [saving, setSaving] = useState(false);
+  // "+ Host a game" from the bottom bar lands here. A host of a regular
+  // group may mean that group's next game instead (design drift fixes).
+  const [hostedGroups, setHostedGroups] = useState<string[]>([]);
+  useEffect(() => {
+    const userId = session?.user.id;
+    if (!userId) return;
+    let cancelled = false;
+    Promise.all([fetchMyRoles(userId), fetchMyClubs()]).then(([roles, clubs]) => {
+      if (cancelled || !roles || !clubs) return;
+      const groupIds = new Set(clubs.map((c) => c.id));
+      setHostedGroups(
+        roles.filter((r) => (r.role === 'host' || r.role === 'co_organizer') && groupIds.has(r.club_id)).map((r) => r.club_id),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user.id]);
   const [error, setError] = useState<string | null>(null);
 
   if (loading) {
@@ -125,6 +144,19 @@ export default function NewMahjNightScreen() {
           Pick a night and a place. You'll get a link to text your friends, and they can RSVP
           without the app.
         </Text>
+        {hostedGroups.length > 0 ? (
+          <Pressable
+            onPress={() =>
+              hostedGroups.length === 1
+                ? router.replace(`/clubs/${hostedGroups[0]}/events/new`)
+                : router.replace('/groups')
+            }
+            accessibilityRole="link"
+            accessibilityLabel="Or add a game to one of your groups"
+          >
+            <Text style={styles.groupLink}>Or add a game to one of your groups ›</Text>
+          </Pressable>
+        ) : null}
       </View>
 
       {error ? <ErrorBanner message={error} /> : null}
@@ -286,6 +318,7 @@ export default function NewMahjNightScreen() {
 
 const styles = StyleSheet.create({
   intro: { gap: 8 },
+  groupLink: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700], paddingHorizontal: 4, minHeight: 44, paddingTop: 10 },
   introText: {
     fontFamily: type.bodyRegular,
     fontSize: 15,

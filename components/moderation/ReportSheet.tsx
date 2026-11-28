@@ -127,7 +127,7 @@ export default function ReportSheet({ kind, targetId, title = 'Report', onClose 
                 ]}
               >
                 {submitting ? (
-                  <ActivityIndicator color="#fff" />
+                  <ActivityIndicator color={colors.onPrimary} />
                 ) : (
                   <Text style={[styles.primaryText, !canSubmit && styles.primaryTextDisabled]}>Submit</Text>
                 )}
@@ -201,12 +201,12 @@ const styles = StyleSheet.create({
     height: 50,
     marginTop: 4,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryPressed: { backgroundColor: colors.accent[800] },
+  primaryPressed: { backgroundColor: colors.primaryPressed },
   primaryDisabled: { backgroundColor: colors.accent[300] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   primaryTextDisabled: { color: colors.accent[100] },
 });

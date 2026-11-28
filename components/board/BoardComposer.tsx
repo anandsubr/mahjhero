@@ -216,7 +216,7 @@ export default function BoardComposer({
                   aria-checked={announce}
                   style={[styles.announce, announce ? styles.announceOnBg : null]}
                 >
-                  <MegaphoneIcon size={22} color={announce ? colors.bg : colors.text} />
+                  <MegaphoneIcon size={22} color={announce ? colors.onDark : colors.text} />
                 </Pressable>
               ) : null}
               <TextInput
@@ -285,9 +285,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.surface,
   },
-  postOn: { backgroundColor: colors.accent[700] },
+  postOn: { backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip },
   postText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.neutral[600] },
-  postTextOn: { color: '#fff' },
+  postTextOn: { color: colors.onPrimary },
   announce: {
     width: 44,
     height: 44,
@@ -296,7 +296,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  announceOnBg: { backgroundColor: colors.accent[700] },
+  // On: ink, not a terracotta fill (design drift fixes §1.3).
+  announceOnBg: { backgroundColor: colors.text },
   announceHint: {
     fontFamily: type.bodyRegular,
     fontSize: type.size.helper,

@@ -36,6 +36,13 @@ type State =
   | { status: 'ready'; club: Club; role: ClubRole | null; coverUrl: string | null };
 
 /**
+ * The group header no longer shows a cover (design drift fixes §2.3: group
+ * screens sit on bg), so the Cover controls are hidden. Hidden, not deleted:
+ * the saved photo and colour stay, and this flag brings them back.
+ */
+const SHOW_COVER = false;
+
+/**
  * Club settings (organizers only): the cover photo and colour, the club
  * code, the invite-only default for new games, and links to Venues and
  * Import a roster. Reached from the hub header's gear; everyone else is
@@ -85,7 +92,8 @@ export default function ClubSettingsScreen() {
         if (!background) setState({ status: 'failed' });
         return false;
       }
-      const coverUrl = club.cover_path ? await getClubCoverUrl(club.cover_path) : null;
+      // Only fetched while the Cover controls are shown (SHOW_COVER).
+      const coverUrl = SHOW_COVER && club.cover_path ? await getClubCoverUrl(club.cover_path) : null;
       if (seq !== loadSeq.current) return true;
       const role = roles.find((r) => r.club_id === id)?.role ?? null;
       setState({ status: 'ready', club, role, coverUrl });
@@ -246,6 +254,7 @@ export default function ClubSettingsScreen() {
         subtitle={club.name}
       />
 
+      {SHOW_COVER ? (
       <View style={styles.section}>
         <Text style={styles.sectionTitle} accessibilityRole="header">
           Cover
@@ -303,6 +312,7 @@ export default function ClubSettingsScreen() {
         ) : null}
         {coverError ? <ErrorBanner message={coverError} /> : null}
       </View>
+      ) : null}
 
       <View style={styles.section}>
         <View style={styles.codeRow}>

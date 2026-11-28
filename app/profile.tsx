@@ -28,7 +28,7 @@ import { fetchProfile, isCompleteProfile, updateProfile } from '../lib/profile';
 import type { SkillLevel } from '../lib/profile';
 import { useSession } from '../lib/session';
 import { supabase } from '../lib/supabase';
-import { colors, radius, type } from '../lib/theme';
+import { colors, radius, shadow, type } from '../lib/theme';
 
 export default function ProfileScreen() {
   const { session, loading } = useSession();
@@ -196,7 +196,7 @@ export default function ProfileScreen() {
     const url = await resetCalendarFeed();
     setResetting(false);
     if (url) {
-      setResetNotice('New calendar link ready. Tap Add to calendar in a group to subscribe again.');
+      setResetNotice('New calendar link ready. Open any game, tap Add to calendar, then Subscribe to all your games.');
     } else {
       setResetError(GENERIC_ERROR);
     }
@@ -291,7 +291,7 @@ export default function ProfileScreen() {
             ]}
           >
             {saving ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color={colors.onPrimary} />
             ) : (
               <Text style={[styles.saveText, !canSave && styles.saveTextDisabled]}>
                 Save changes
@@ -459,7 +459,7 @@ function SkillSegmented({
     <View accessibilityRole="radiogroup" style={styles.segmented}>
       {LEVELS.map((level) => {
         const selected = value === level.value;
-        const tint = selected ? '#fff' : colors.text;
+        const tint = selected ? colors.selectedText : colors.text;
         return (
           <Pressable
             key={level.value}
@@ -557,7 +557,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarInitial: { fontFamily: type.heading, fontSize: 28, color: '#fff' },
+  avatarInitial: { fontFamily: type.heading, fontSize: 28, color: colors.onDark },
   identityText: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
   identityName: { fontFamily: type.bodyBold, fontSize: 19, color: colors.text, alignSelf: 'stretch' },
   levelTag: {
@@ -595,20 +595,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 3,
   },
-  segmentSelected: { backgroundColor: colors.accent[700] },
+  segmentSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
   segmentText: { fontFamily: type.bodyBold, fontSize: 13 },
   dots: { flexDirection: 'row', gap: 3 },
   dot: { width: 7, height: 7, borderRadius: radius.pill, borderWidth: 2 },
   save: {
     height: 48,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary,
+    borderBottomWidth: 4,
+    borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  savePressed: { backgroundColor: colors.accent[800] },
+  savePressed: { backgroundColor: colors.primaryPressed },
   saveDisabled: { backgroundColor: colors.accent[300] },
-  saveText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  saveText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   saveTextDisabled: { color: colors.accent[100] },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
   savedText: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.accent2[700] },

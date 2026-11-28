@@ -64,7 +64,7 @@ type ButtonProps = {
  * read on that variant's ground.
  */
 const spinnerColor: Record<ButtonVariant, string> = {
-  primary: colors.bg,
+  primary: colors.onPrimary,
   dark: colors.bg,
   secondary: colors.accent[700],
   ghost: colors.accent[700],
@@ -196,12 +196,12 @@ const styles = StyleSheet.create({
 
 const variantStyles = StyleSheet.create({
   primary: {
-    // .btn-primary { background: var(--color-accent); color: var(--color-bg) }
-    // -- but Linen & Jade's brighter accent (#df7a55) carries cream text at
-    // only 2.75:1, so the fill is accent[700] (5.77:1), the step the
-    // Linen & Jade README names for primary buttons. Pinned in
-    // lib/theme.test.ts ("button text/fill pairs clear AA").
-    backgroundColor: colors.accent[700],
+    // Design drift fixes (docs/design/RULES.md): accent-500 with an
+    // accent-700 lip and an ink label. Replaces the accent-700 fill with
+    // cream text. Pinned in lib/theme.test.ts.
+    backgroundColor: colors.primary,
+    borderBottomWidth: 4,
+    borderBottomColor: colors.primaryLip,
     ...shadow.sm,
   },
   secondary: {
@@ -226,7 +226,7 @@ const variantStyles = StyleSheet.create({
 const variantTextStyles = StyleSheet.create({
   // .btn-primary's text colour is --color-bg (warm cream), not white —
   // keeps the palette warm. Already correct here.
-  primary: { color: colors.bg },
+  primary: { color: colors.onPrimary },
   secondary: { color: colors.text },
   // .btn-ghost { color: var(--color-accent) } -- accent[700] instead
   // (5.77:1 on bg, 5.16:1 on surface): accentColor is 2.75:1 on bg.

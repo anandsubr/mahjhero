@@ -37,12 +37,12 @@ export default function ClubCodeField({
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  label: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  label: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   input: {
     minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, borderColor: colors.neutral[400],
     paddingHorizontal: 16, fontFamily: type.bodyBold, fontSize: 17, letterSpacing: 2,
     color: colors.text, backgroundColor: colors.bg,
   },
-  helper: { fontFamily: type.bodyRegular, fontSize: 14, color: colors.neutral[700] },
-  error: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.accent[700] },
+  helper: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.neutral[700] },
+  error: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700] },
 });

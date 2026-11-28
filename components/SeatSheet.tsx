@@ -119,7 +119,7 @@ export default function SeatSheet({
                 }
                 style={[styles.primary, picked === null ? styles.primaryDisabled : null]}
               >
-                {picked !== null ? <TrophyIcon size={18} color="#fff" /> : null}
+                {picked !== null ? <TrophyIcon size={18} color={colors.onPrimary} /> : null}
                 <Text style={styles.primaryText}>
                   {picked === null
                     ? 'Choose points'
@@ -267,13 +267,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipSelected: { backgroundColor: colors.accent[700] },
+  chipSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
   chipText: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
-  chipTextSelected: { color: '#fff' },
+  chipTextSelected: { color: colors.selectedText },
   primary: {
     height: 52,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryDisabled: { backgroundColor: colors.neutral[400] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   secondary: {
     height: 52,
     borderRadius: radius.pill,

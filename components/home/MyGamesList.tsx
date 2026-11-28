@@ -1,7 +1,8 @@
 import { StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
 import GameRow from '../GameRow';
-import { gameCountLabel, gameDateKey, weekBucket } from '../../lib/home';
+import type { ReactNode } from 'react';
+import { gameDateKey, weekBucket } from '../../lib/home';
 import type { MyGame } from '../../lib/my-games';
 import { colors, type } from '../../lib/theme';
 
@@ -12,10 +13,13 @@ export default function MyGamesList({
   games,
   todayKey,
   onOpen,
+  action,
 }: {
   games: MyGame[];
   todayKey: string;
   onOpen: (game: MyGame) => void;
+  /** Drawn right of the first section's heading (Home's Calendar button). */
+  action?: ReactNode;
 }) {
   const grouped = GROUPS.map((title) => ({
     title,
@@ -24,20 +28,14 @@ export default function MyGamesList({
 
   return (
     <View style={styles.list}>
-      {grouped.map((group) => (
-        <View key={group.title}>
+      {grouped.map((group, gi) => (
+        <View key={group.title} style={styles.section}>
           <View style={styles.header}>
             <Text style={styles.title} accessibilityRole="header">{group.title}</Text>
-            <Text style={styles.count}>{gameCountLabel(group.rows.length)}</Text>
+            {gi === 0 ? action : null}
           </View>
-          {group.rows.map((game, i) => (
-            <GameRow
-              key={game.eventId}
-              game={game}
-              showClub
-              last={i === group.rows.length - 1}
-              onPress={onOpen}
-            />
+          {group.rows.map((game) => (
+            <GameRow key={game.eventId} game={game} showClub onPress={onOpen} />
           ))}
         </View>
       ))}
@@ -46,11 +44,13 @@ export default function MyGamesList({
 }
 
 const styles = StyleSheet.create({
-  list: { gap: 16 },
+  list: { gap: 24 },
+  section: { gap: 12 },
   header: {
-    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
-    paddingHorizontal: 4, paddingBottom: 4,
+    flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
+    paddingHorizontal: 4, minHeight: 48,
   },
-  title: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
-  count: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.neutral[700] },
+  // Design drift fixes §2.2: section headings in DM Serif Display 28; no
+  // per-section counts (§1.6).
+  title: { fontFamily: type.heading, fontSize: 28, lineHeight: 34, color: colors.text },
 });

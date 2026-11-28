@@ -25,12 +25,35 @@ const games: MyGame[] = [
 ];
 
 describe('MyGamesList', () => {
-  it('groups into This week / Next week / Later with counts', () => {
+  it('groups into This week / Next week / Later in DM Serif, with no counts', () => {
     render(<MyGamesList games={games} todayKey="2026-09-29" onOpen={() => {}} />);
-    expect(screen.getByText('This week')).toBeTruthy();
-    expect(screen.getByText('Next week')).toBeTruthy();
-    expect(screen.getByText('Later')).toBeTruthy();
-    expect(screen.getAllByText('1 game')).toHaveLength(3);
+    for (const title of ['This week', 'Next week', 'Later']) {
+      const heading = screen.getByText(title);
+      expect(heading.getAttribute('role')).toBe('heading');
+      expect(getComputedStyle(heading).fontFamily).toBe('DMSerifDisplay_400Regular');
+    }
+    expect(screen.queryByText(/^\d+ games?$/)).toBeNull();
+  });
+
+  it('draws the action beside the first heading only', () => {
+    render(
+      <MyGamesList
+        games={games}
+        todayKey="2026-09-29"
+        onOpen={() => {}}
+        action={<button type="button">Calendar</button>}
+      />,
+    );
+    const action = screen.getByRole('button', { name: 'Calendar' });
+    expect(action.parentElement).toBe(screen.getByRole('heading', { name: 'This week' }).parentElement);
+    expect(screen.getAllByRole('button', { name: 'Calendar' })).toHaveLength(1);
+  });
+
+  it('opens a game', () => {
+    const onOpen = vi.fn();
+    render(<MyGamesList games={games} todayKey="2026-09-29" onOpen={onOpen} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Open Next Monday/ }));
+    expect(onOpen).toHaveBeenCalledWith(games[1]);
   });
 
   it('omits empty groups and past games', () => {

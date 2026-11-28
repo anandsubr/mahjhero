@@ -484,3 +484,13 @@ export function MoreHorizontalIcon({ size = 20, color = colors.text }: { size?: 
     </Svg>
   );
 }
+
+/** The bottom bar's Games tab: a tile with one dot (design drift fixes). */
+export function TileIcon({ size = 24, color = colors.text }: { size?: number; color?: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2.75} strokeLinecap="round" strokeLinejoin="round">
+      <Rect x={5} y={2.5} width={14} height={19} rx={3} />
+      <Circle cx={12} cy={12} r={2.5} />
+    </Svg>
+  );
+}

@@ -35,12 +35,14 @@ vi.mock('../../lib/session', () => ({ useSession: () => useSessionMock() }));
 
 const fetchClub = vi.fn();
 const fetchMyRoles = vi.fn();
+const fetchMemberCount = vi.fn();
 vi.mock('../../lib/clubs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/clubs')>();
   return {
     ...actual,
     fetchClub: (...args: unknown[]) => fetchClub(...args),
     fetchMyRoles: (...args: unknown[]) => fetchMyRoles(...args),
+    fetchMemberCount: (...args: unknown[]) => fetchMemberCount(...args),
   };
 });
 
@@ -82,6 +84,7 @@ beforeEach(() => {
   useSessionMock.mockReturnValue({ session: { user: { id: 'me' } }, loading: false });
   fetchClub.mockResolvedValue(CLUB);
   fetchMyRoles.mockResolvedValue([{ club_id: 'c1', role: 'member' }]);
+  fetchMemberCount.mockResolvedValue(7);
   getClubCoverUrl.mockResolvedValue(null);
 });
 
@@ -119,12 +122,35 @@ describe('club hub layout', () => {
     expect(replace).toHaveBeenCalledWith('/home');
   });
 
-  it('resolves the cover photo URL when the club has one', async () => {
-    fetchClub.mockResolvedValue({ ...CLUB, cover_path: 'c1/x.jpg' });
-    getClubCoverUrl.mockResolvedValue('https://example.com/x.jpg');
+  it('loads the member count with the club and shows it in the header', async () => {
     render(<ClubHubLayout />);
-    await waitFor(() => expect(screen.getByTestId('club-hub-cover-photo')).toBeTruthy());
-    expect(getClubCoverUrl).toHaveBeenCalledWith('c1/x.jpg');
+    expect(await screen.findByText('7 members')).toBeTruthy();
+    expect(fetchMemberCount).toHaveBeenCalledWith('c1');
+    expect(fetchClub).toHaveBeenCalledWith('c1');
+    expect(fetchMyRoles).toHaveBeenCalledWith('me');
+  });
+
+  it('starts all three reads in parallel', async () => {
+    fetchClub.mockReturnValue(new Promise(() => {}));
+    render(<ClubHubLayout />);
+    await waitFor(() => expect(fetchMemberCount).toHaveBeenCalledTimes(1));
+    expect(fetchMyRoles).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not fetch a cover URL, even when the club has a cover photo', async () => {
+    fetchClub.mockResolvedValue({ ...CLUB, cover_path: 'c1/x.jpg' });
+    render(<ClubHubLayout />);
+    await screen.findByText('Riverside Mah Jongg');
+    expect(getClubCoverUrl).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('club-hub-cover-photo')).toBeNull();
+  });
+
+  it('still shows the hub, without a count, when the member count fails', async () => {
+    fetchMemberCount.mockResolvedValue(null);
+    render(<ClubHubLayout />);
+    await screen.findByText('Riverside Mah Jongg');
+    expect(screen.queryByText(/members?$/)).toBeNull();
+    expect(screen.queryByText('Could not load this group.')).toBeNull();
   });
 
   it('shows an error with Retry when the club fails to load', async () => {
@@ -137,10 +163,12 @@ describe('club hub layout', () => {
     expect(fetchClub).toHaveBeenCalledTimes(2);
   });
 
-  it('shows a back button to Home while loading', () => {
+  it('shows a back button to Home while loading, on the page background', () => {
     fetchClub.mockReturnValue(new Promise(() => {}));
     render(<ClubHubLayout />);
-    expect(screen.getByTestId('club-hub-header-skeleton')).toBeTruthy();
+    const skeleton = screen.getByTestId('club-hub-header-skeleton');
+    // colors.bg (#faf5ee), like the real header.
+    expect(getComputedStyle(skeleton).backgroundColor).toBe('rgb(250, 245, 238)');
     fireEvent.click(screen.getByLabelText('Back to home'));
     expect(replace).toHaveBeenCalledWith('/home');
   });
@@ -172,12 +200,13 @@ describe('club hub layout', () => {
     await waitFor(() => expect(screen.getByText('Riverside Mah Jongg')).toBeTruthy());
     // The first focus is the mount, which the initial load already covers.
     expect(fetchClub).toHaveBeenCalledTimes(1);
-    fetchClub.mockResolvedValueOnce({ ...CLUB, cover_path: 'c1/new.jpg' });
-    getClubCoverUrl.mockResolvedValueOnce('https://example.com/new.jpg');
+    fetchClub.mockResolvedValueOnce({ ...CLUB, name: 'Renamed in settings' });
+    fetchMemberCount.mockResolvedValueOnce(8);
     await act(async () => {
       focus.cb?.();
     });
-    await waitFor(() => expect(screen.getByTestId('club-hub-cover-photo')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Renamed in settings')).toBeTruthy());
+    expect(screen.getByText('8 members')).toBeTruthy();
     expect(fetchClub).toHaveBeenCalledTimes(2);
   });
 

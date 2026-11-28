@@ -303,7 +303,7 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
             accessibilityState={{ expanded: showInvite }}
             style={styles.inviteButton}
           >
-            <UserPlusIcon size={22} color="#fff" />
+            <UserPlusIcon size={22} color={colors.onPrimary} />
           </Pressable>
         ) : null}
       </View>
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
   },
   inviteForm: {
     gap: space[4],

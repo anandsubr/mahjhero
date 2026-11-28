@@ -812,3 +812,25 @@ export async function sendClubInviteEmail(
     return { error: GENERIC_ERROR };
   }
 }
+
+/**
+ * How many active members a group has, for the line under its name on the
+ * group screen ("12 members"). Null on failure.
+ */
+export async function fetchMemberCount(clubId: string): Promise<number | null> {
+  try {
+    const { count, error } = await supabase
+      .from('club_members')
+      .select('id', { count: 'exact', head: true })
+      .eq('club_id', clubId)
+      .eq('status', 'active');
+    if (error) {
+      console.error('fetchMemberCount failed', error);
+      return null;
+    }
+    return count ?? 0;
+  } catch (cause) {
+    console.error('fetchMemberCount failed', cause);
+    return null;
+  }
+}

@@ -99,7 +99,7 @@ export default function CalendarLinkSheet({
             accessibilityLabel={copied ? 'Copied' : label}
             style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
           >
-            {web ? <CopyIcon size={18} color="#fff" /> : <ShareIcon size={18} color="#fff" />}
+            {web ? <CopyIcon size={18} color={colors.onPrimary} /> : <ShareIcon size={18} color={colors.onPrimary} />}
             <Text style={styles.actionText}>{copied ? 'Copied' : label}</Text>
           </Pressable>
           <Text style={styles.hint}>Add it in your calendar app under ‘Subscribe to calendar’.</Text>
@@ -143,17 +143,17 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
-  url: { fontFamily: type.bodyRegular, fontSize: 14, color: colors.text },
+  url: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.text },
   action: {
     minHeight: 48,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  actionPressed: { backgroundColor: colors.accent[800] },
-  actionText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
-  hint: { fontFamily: type.bodyRegular, fontSize: 14, color: colors.textMuted },
+  actionPressed: { backgroundColor: colors.primaryPressed },
+  actionText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
+  hint: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted },
 });

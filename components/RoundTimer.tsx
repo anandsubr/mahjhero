@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import { PlayIcon } from './icons';
-import { colors, radius, type } from '../lib/theme';
+import { colors, radius, shadow, type } from '../lib/theme';
 
 const DURATIONS_MINUTES = [10, 15, 20, 30];
 const DEFAULT_MINUTES = 15;
@@ -119,7 +119,7 @@ export default function RoundTimer({ roundNumber, showRecordHint = false, practi
           accessibilityLabel={`Start ${roundLabel}, ${selectedMinutes}-minute timer`}
           style={({ pressed }) => [styles.primary, pressed ? styles.primaryPressed : null]}
         >
-          <PlayIcon size={14} color="#fff" />
+          <PlayIcon size={14} color={colors.onPrimary} />
           <Text style={styles.primaryText}>
             {`Start ${roundLabel} · ${selectedMinutes} min`}
           </Text>
@@ -199,20 +199,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionSelected: { backgroundColor: colors.accent[700] },
+  optionSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
   optionText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
-  optionTextSelected: { color: '#fff' },
+  optionTextSelected: { color: colors.selectedText },
   primary: {
     height: 50,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  primaryPressed: { backgroundColor: colors.accent[800] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  primaryPressed: { backgroundColor: colors.primaryPressed },
+  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   runningRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   runningText: { flex: 1, minWidth: 0 },
   status: { fontFamily: type.bodyBold, fontSize: 13, color: colors.accent2[700] },
