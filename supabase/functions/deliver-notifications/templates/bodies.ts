@@ -1,4 +1,5 @@
 import type { Body, RenderRow } from '../types.ts';
+import { warmUpParagraphs, type EmailWarmUp } from '../warm-up.ts';
 
 /**
  * In the CLUB's timezone, not the recipient's. A game happens where the
@@ -112,7 +113,16 @@ function unhandledKind(kind: never): never {
   throw new Error(`bodyFor: unhandled notification kind: ${String(kind)}`);
 }
 
-export function bodyFor(row: RenderRow, appUrl: string): Body {
+/**
+ * `extra` is data index.ts looked up beside the row, passed in so this stays
+ * a pure function of its arguments: today only an event reminder's warm-up
+ * puzzle (deliver-notifications/warm-up.ts).
+ */
+export function bodyFor(
+  row: RenderRow,
+  appUrl: string,
+  extra: { warmUp?: EmailWarmUp | null } = {},
+): Body {
   const url = eventUrl(row, appUrl);
   const seatFooter = SEAT_FOOTER(row.club_name);
   const needAFourthFooter = NEED_A_FOURTH_FOOTER(row.club_name);
@@ -243,6 +253,7 @@ export function bodyFor(row: RenderRow, appUrl: string): Body {
           dayAhead
             ? "If you can't make it, cancelling now gives the seat to somebody who can."
             : 'See you there.',
+          ...(extra.warmUp ? warmUpParagraphs(extra.warmUp, dayAhead) : []),
         ],
         cta: { label: 'See the game', url },
         footerNote: REMINDER_FOOTER,

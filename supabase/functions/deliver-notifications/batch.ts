@@ -1,6 +1,7 @@
 import { renderMessage } from './render.ts';
 import type { Sender } from '../_shared/sender.ts';
 import type { Message, RenderRow } from './types.ts';
+import type { WarmUps } from './warm-up.ts';
 
 /**
  * How the loop tells the queue what happened. An interface rather than the
@@ -182,6 +183,12 @@ export async function deliverBatch(
   sender: Sender,
   appUrl: string,
   report: Report,
+  // Each game's warm-up puzzle, by event_id, for event_reminder rows (see
+  // index.ts's loadWarmUps). Optional: a batch with none renders as before.
+  warmUps: WarmUps = new Map(),
+  // Each group's theme id, by club_id, for the email header (batch 4a).
+  // Optional: a club with none, or a batch without the map, gets no band.
+  themes: Map<string, string | null> = new Map(),
 ): Promise<{ sent: number; failed: number }> {
   const sentIds: string[] = [];
   let failed = 0;
@@ -192,7 +199,12 @@ export async function deliverBatch(
       const row = rows[i];
       let message: Message;
       try {
-        message = renderMessage(row, appUrl);
+        const warmUp =
+          row.kind === 'event_reminder' && row.event_id ? warmUps.get(row.event_id) ?? null : null;
+        message = renderMessage(row, appUrl, {
+          warmUp,
+          themeId: row.club_id ? themes.get(row.club_id) ?? null : null,
+        });
       } catch (cause) {
         // A render failure says nothing about the relay's health — it
         // never touched the network — so it must not feed the streak

@@ -4,9 +4,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../Text';
 import { ChevronLeftIcon, SettingsIcon, ShareIcon } from '../icons';
 import SectionButtons from './SectionButtons';
+import ThemeBand from './ThemeBand';
 import { hubSections, shareClubCode, type HubSection } from '../../lib/club-hub';
 import { shareGroupLink } from '../../lib/group-link';
 import type { Club } from '../../lib/clubs';
+import type { NightTheme } from '../../lib/themes';
 import { colors, layout, radius, type } from '../../lib/theme';
 
 const COPIED_MS = 2000;
@@ -19,11 +21,15 @@ const COPIED_MS = 2000;
  * is off or unknown, so there's no "Group code" line here), and
  * the settings gear for hosts. Under the name, how many members it has.
  * Then the Board / Games / Photos / Members tabs with an ink underline.
+ *
+ * A group with a theme (pivot batch 4a) gets a slim art band above all of
+ * that (components/hub/ThemeBand.tsx); one without looks as it always has.
  */
 export default function ClubHubHeader({
   club,
   memberCount,
   joinToken = null,
+  theme = null,
   canManage,
   active,
   onBack,
@@ -34,6 +40,8 @@ export default function ClubHubHeader({
   memberCount: number | null;
   /** The group's join-link token while the link is on; null shares the group code. */
   joinToken?: string | null;
+  /** The group's theme; null (no theme) draws no band. */
+  theme?: NightTheme | null;
   canManage: boolean;
   active: HubSection;
   onBack: () => void;
@@ -75,6 +83,11 @@ export default function ClubHubHeader({
   return (
     <View style={styles.header} testID="club-hub-header">
       <View style={[styles.column, { paddingTop: insets.top + 16 }]}>
+        {theme ? (
+          <View style={styles.bandRow}>
+            <ThemeBand theme={theme} />
+          </View>
+        ) : null}
         <View style={styles.topRow}>
           <Pressable
             accessibilityRole="button"
@@ -126,6 +139,9 @@ export default function ClubHubHeader({
 const styles = StyleSheet.create({
   header: { width: '100%', backgroundColor: colors.bg },
   column: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', gap: 22 },
+  // The band sits in from the edges like the rows under it, and closer to
+  // the name than the column's 22 gap.
+  bandRow: { paddingHorizontal: 16, marginBottom: -8 },
   topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12 },
   back: {
     width: 44,

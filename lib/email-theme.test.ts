@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { brand } from '../supabase/functions/_shared/brand';
 import { renderShell } from '../supabase/functions/_shared/email-shell';
+import { EMAIL_THEMES, emailTheme } from '../supabase/functions/_shared/email-theme';
+import { renderText } from '../supabase/functions/_shared/email-text';
+import { ALL_THEMES } from './themes';
 import { colors } from './theme';
 
 /**
@@ -89,5 +92,54 @@ describe.each(['magic_link.html', 'confirmation.html'])('auth email %s', (file) 
 
   it('has no Organic-palette colours left', () => {
     for (const hex of OLD_PALETTE) expect(html.toLowerCase()).not.toContain(hex);
+  });
+});
+
+describe('themed email header (pivot batch 4a)', () => {
+  const BODY = { subject: 's', headline: 'Hello', paragraphs: ['p'], cta: null, footerNote: 'n' };
+
+  it("copies every theme's band, stripe and picture from lib/themes", () => {
+    expect(EMAIL_THEMES.map((t) => t.id)).toEqual(ALL_THEMES.map((t) => t.id));
+    for (const t of ALL_THEMES) {
+      const copy = EMAIL_THEMES.find((e) => e.id === t.id)!;
+      expect(copy).toMatchObject({ name: t.name, band: t.bg, stripe: t.tileEdge });
+      expect(copy.image).toEqual(t.art ? t.art.badge : null);
+    }
+  });
+
+  it('builds the picture URL from the app URL, and nothing for no theme', () => {
+    expect(emailTheme('dottie', 'https://app.mahjhero.com/')?.image?.url).toBe(
+      'https://app.mahjhero.com/themes/dottie/dottie.png',
+    );
+    expect(emailTheme('jade', 'https://app.mahjhero.com')?.image).toBeNull();
+    expect(emailTheme(null, 'https://app.mahjhero.com')).toBeNull();
+    expect(emailTheme('nope', 'https://app.mahjhero.com')).toBeNull();
+  });
+
+  it('leaves the email as it was without a theme', () => {
+    const plain = renderShell(BODY, 'Club', 'https://x/settings');
+    expect(renderShell(BODY, 'Club', 'https://x/settings', undefined, null)).toBe(plain);
+    expect(plain).not.toContain('<img');
+  });
+
+  it('draws the band and picture above the brand line', () => {
+    const html = renderShell(BODY, 'Club', 'https://x/settings', undefined, emailTheme('dottie', 'https://app.test'));
+    const img = html.indexOf('<img src="https://app.test/themes/dottie/dottie.png"');
+    expect(img).toBeGreaterThan(-1);
+    expect(img).toBeLessThan(html.indexOf('>MahjHero<'));
+    expect(html).toContain('background:#f9f2e0;border-bottom:4px solid #1d4f91;');
+    expect(html).toContain('alt=""');
+  });
+
+  it('draws a plain band for a tile theme', () => {
+    const html = renderShell(BODY, 'Club', 'https://x/settings', undefined, emailTheme('jade', 'https://app.test'));
+    expect(html).toContain(`background:${colors.accent2[800]};`);
+    expect(html).not.toContain('<img');
+  });
+
+  it('keeps the plain-text part the same with a theme', () => {
+    expect(renderText(BODY, 'Club', 'https://x/settings', undefined, emailTheme('dottie', 'https://app.test'))).toBe(
+      renderText(BODY, 'Club', 'https://x/settings'),
+    );
   });
 });

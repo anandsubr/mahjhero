@@ -5,6 +5,7 @@ import { renderMessage } from '../render';
 import { deliverBatch } from '../batch';
 import type { Report } from '../batch';
 import type { Message, OutboxKind, RenderRow } from '../types';
+import { asEmailWarmUp } from '../warm-up';
 
 const APP = 'https://app.example.test';
 
@@ -783,5 +784,80 @@ describe('deliverBatch', () => {
     // Every one of those looks exactly like a genuine address rejection —
     // nothing here recognizes it as a relay problem, which is the point.
     expect(releases).toEqual([]);
+  });
+});
+
+describe("event reminder: Tonight's warm-up", () => {
+  const WARM_UP = { tiles: ['2B', '2B', 'J', '5D'], question: 'Which tile do you pass?' };
+
+  it('adds the question, the tiles in words, and where the answer is', () => {
+    const message = renderMessage(
+      row({ kind: 'event_reminder', payload: { offset_minutes: 120 } }),
+      APP,
+      { warmUp: WARM_UP },
+    );
+    expect(message.text).toContain("Tonight's warm-up: Which tile do you pass?");
+    expect(message.html).toContain('warm-up: Which tile do you pass?');
+    for (const part of [message.text, message.html]) {
+      expect(part).toContain('The tiles: 2 Bam, 2 Bam, Joker, 5 Dot.');
+      expect(part).toContain('The answer is on the game page once the game starts.');
+    }
+    // The reminder's own words are still there, ahead of it.
+    expect(message.text.indexOf('See you there.')).toBeLessThan(
+      message.text.indexOf("Tonight's warm-up"),
+    );
+  });
+
+  it('escapes the question in the HTML part', () => {
+    const message = renderMessage(row({ kind: 'event_reminder' }), APP, {
+      warmUp: { tiles: ['J'], question: 'Keep <b>it</b>?' },
+    });
+    expect(message.html).not.toContain('<b>it</b>');
+  });
+
+  it('is left out without a warm-up', () => {
+    const message = renderMessage(row({ kind: 'event_reminder' }), APP);
+    expect(message.text).not.toContain('warm-up');
+    expect(renderMessage(row({ kind: 'event_reminder' }), APP, { warmUp: null }).text).not.toContain(
+      'warm-up',
+    );
+  });
+
+  it('deliverBatch passes each game its warm-up, on reminders only', async () => {
+    const sender = new FakeSender();
+    const { report } = recordingReport();
+    const rows = [
+      row({ id: 'r1', kind: 'event_reminder', event_id: 'game-a', payload: { offset_minutes: 120 } }),
+      row({ id: 'r2', kind: 'event_reminder', event_id: 'game-b', payload: { offset_minutes: 120 } }),
+      row({ id: 'r3', kind: 'booked_by_friend', event_id: 'game-a' }),
+    ];
+    await deliverBatch(rows, sender, APP, report, new Map([['game-a', WARM_UP]]));
+    const [a, b, booked] = sender.sent;
+    expect(a.text).toContain("Tonight's warm-up");
+    expect(b.text).not.toContain('warm-up');
+    expect(booked.text).not.toContain('warm-up');
+  });
+});
+
+describe('asEmailWarmUp', () => {
+  it('keeps the question and tiles, and never the answer', () => {
+    expect(
+      asEmailWarmUp({ tiles: ['J'], question: ' Pass? ', options: ['a', 'b'], answer: 1, explanation: 'x' }),
+    ).toEqual({ tiles: ['J'], question: 'Pass?' });
+  });
+
+  it('is null for nothing usable', () => {
+    expect(asEmailWarmUp(null)).toBeNull();
+    expect(asEmailWarmUp({ tiles: [], question: 'q' })).toBeNull();
+    expect(asEmailWarmUp({ tiles: ['J'], question: ' ' })).toBeNull();
+  });
+});
+
+describe('the group theme in the email header (batch 4a)', () => {
+  it('draws the Dottie band for a Dottie group, and nothing otherwise', () => {
+    const themed = renderMessage(row({ kind: 'event_cancelled' }), APP, { themeId: 'dottie' });
+    const plain = renderMessage(row({ kind: 'event_cancelled' }), APP);
+    expect(themed.html).toContain(`${APP}/themes/dottie/`);
+    expect(plain.html).not.toContain('/themes/');
   });
 });

@@ -1,10 +1,12 @@
-import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import type { NightTheme } from '../../lib/themes';
+import { themeImages } from './themeImages';
 
 /**
- * A Mahj Night theme's artwork: a row of tiles on the theme's colour. Drawn
- * from plain views so it costs no image assets; api/og/[token].tsx draws
- * the same picture for the link preview. Batch 4 swaps in real artwork.
+ * A Mahj Night theme's artwork, on the theme's colour: its illustration
+ * when it has one (Dottie & the Sparrows: the lineup, fitted whole so
+ * nobody is cropped), otherwise a row of tiles drawn from plain views.
+ * api/og/[token].ts and api/recap/[token].ts draw the same picture.
  */
 export default function ThemeArt({
   theme,
@@ -17,6 +19,20 @@ export default function ThemeArt({
   style?: StyleProp<ViewStyle>;
   children?: React.ReactNode;
 }) {
+  const images = themeImages(theme.id);
+  if (images) {
+    return (
+      <View
+        style={[styles.wrap, { backgroundColor: theme.bg, height }, style]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        testID={`theme-art-${theme.id}`}
+      >
+        <Image source={images.wide.source} resizeMode="contain" style={styles.picture} />
+        {children}
+      </View>
+    );
+  }
   const tile = Math.round(height * 0.34);
   return (
     <View
@@ -74,4 +90,5 @@ const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', alignItems: 'center' },
   tile: { borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
   bamboo: { flexDirection: 'row', gap: 6 },
+  picture: { width: '100%', height: '100%' },
 });

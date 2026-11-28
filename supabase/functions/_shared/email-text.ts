@@ -1,5 +1,6 @@
 import type { Body } from './email-types.ts';
 import { HOST_PROMO } from './email-shell.ts';
+import type { EmailTheme } from './email-theme.ts';
 
 /**
  * `subject` becomes a raw RFC 5322 header value once it reaches the SMTP
@@ -32,12 +33,17 @@ export function assertCleanAddress(address: string): string {
 /**
  * Built from the same Body the HTML is built from, never scraped out of
  * the HTML.
+ *
+ * `theme` mirrors renderShell's so callers pass the same arguments to
+ * both. A theme is a picture and colours, which plain text can't carry, so
+ * the text part is the same with or without one.
  */
 export function renderText(
   body: Body,
   clubName: string,
   settingsUrl: string,
   promoUrl?: string,
+  _theme?: EmailTheme | null,
 ): string {
   const parts = [body.headline, '', ...body.paragraphs];
   if (body.cta) parts.push('', `${body.cta.label}: ${body.cta.url}`);

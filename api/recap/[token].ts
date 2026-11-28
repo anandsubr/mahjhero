@@ -2,10 +2,12 @@ import { ImageResponse } from '@vercel/og';
 import { previewWhen } from '../../lib/night-meta';
 import { nightTheme } from '../../lib/themes';
 import { fetchRecap, type NightRecap } from '../_recap';
+import { loadWideArt } from '../_theme-art';
 
 /**
  * The 1080×1920 (story-sized) recap image for a Mahj Night: the theme's
- * tiles, the night's name and date, the host, the night's top winners and
+ * artwork (an illustrated theme's picture, api/_theme-art.ts, else its
+ * tiles), the night's name and date, the host, the night's top winners and
  * up to three photos. Drawn like api/og/[token].ts, from the same theme.
  *
  * Only for people who were at the night: the caller's `r` (RSVP secret) or
@@ -57,14 +59,15 @@ export default async function handler(request: Request): Promise<Response> {
       headers: { ...PRIVATE_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' },
     });
   }
-  return new ImageResponse(recapTree(recap) as never, {
+  const art = await loadWideArt(nightTheme(recap.theme_id), url.origin);
+  return new ImageResponse(recapTree(recap, art) as never, {
     width: WIDTH,
     height: HEIGHT,
     headers: PRIVATE_HEADERS,
   });
 }
 
-function recapTree(recap: NightRecap): El {
+function recapTree(recap: NightRecap, art: string | null): El {
   const theme = nightTheme(recap.theme_id);
   const title = recap.title.length > 48 ? `${recap.title.slice(0, 45)}…` : recap.title;
   const when = recap.starts_at ? previewWhen(recap.starts_at, recap.timezone) : '';
@@ -95,9 +98,18 @@ function recapTree(recap: NightRecap): El {
     ),
   );
 
+  // The picture fitted whole on the theme's paper. With photos it takes
+  // the tiles' room (152 + 36), so the page fits as it did with tiles.
+  const artBlock = art
+    ? div(
+        { justifyContent: 'center', marginBottom: 24 },
+        img(art, INNER, recap.photos.length > 0 ? 170 : 480, { objectFit: 'contain' }),
+      )
+    : { type: 'div', props: { style: { display: 'flex', gap: 26, marginBottom: 36 }, children: tiles } };
+
   const heading = div(
     { flexDirection: 'column', gap: 18 },
-    { type: 'div', props: { style: { display: 'flex', gap: 26, marginBottom: 36 }, children: tiles } },
+    artBlock,
     div({ fontSize: 104, fontWeight: 700, lineHeight: 1.05 }, title),
     when ? div({ fontSize: 48 }, when) : null,
     host ? div({ fontSize: 42, opacity: 0.85 }, host) : null,
@@ -115,8 +127,12 @@ function recapTree(recap: NightRecap): El {
       padding: `${PAD + 40}px ${PAD}px ${PAD}px`,
     },
     heading,
-    photoBlock(recap.photos, theme.tile),
-    winnersBlock(recap, theme.tile, theme.bg),
+    // On light paper the frames and numbers take the theme's strong colour;
+    // on a dark ground, the tile's light face.
+    photoBlock(recap.photos, theme.tone === 'light' ? theme.tileEdge : theme.tile),
+    theme.tone === 'light'
+      ? winnersBlock(recap, theme.tileEdge, theme.tile)
+      : winnersBlock(recap, theme.tile, theme.bg),
     div({ fontSize: 40, fontWeight: 700, opacity: 0.85, justifyContent: 'center' }, 'MahjHero'),
   );
 }

@@ -62,6 +62,11 @@ vi.mock('../../lib/group-link', async (importOriginal) => {
   };
 });
 
+const fetchClubTheme = vi.fn();
+vi.mock('../../lib/club-theme', () => ({
+  fetchClubTheme: (...args: unknown[]) => fetchClubTheme(...args),
+}));
+
 import ClubHubLayout from '../clubs/[id]/(hub)/_layout';
 import ClubIndex from '../clubs/[id]/index';
 import { useClubHub } from '../../components/hub/ClubHubContext';
@@ -106,6 +111,7 @@ beforeEach(() => {
   getClubCoverUrl.mockResolvedValue(null);
   fetchGroupLinkSettings.mockResolvedValue(LINK);
   shareGroupLink.mockResolvedValue('shared');
+  fetchClubTheme.mockResolvedValue(null);
 });
 
 describe('club hub layout', () => {
@@ -140,6 +146,19 @@ describe('club hub layout', () => {
     expect(replace).toHaveBeenCalledWith('/clubs/c1/board');
     fireEvent.click(screen.getByLabelText('Back to home'));
     expect(replace).toHaveBeenCalledWith('/home');
+  });
+
+  it('draws no theme band for a group without a theme', async () => {
+    render(<ClubHubLayout />);
+    await waitFor(() => expect(screen.getByText('Riverside Mah Jongg')).toBeTruthy());
+    expect(fetchClubTheme).toHaveBeenCalledWith('c1');
+    expect(screen.queryByTestId(/^theme-(band|art)-/)).toBeNull();
+  });
+
+  it("draws the group's theme band in the header", async () => {
+    fetchClubTheme.mockResolvedValue('dottie');
+    render(<ClubHubLayout />);
+    await waitFor(() => expect(screen.getByTestId('theme-band-dottie')).toBeTruthy());
   });
 
   it("shares the group's join link from the header while it is on", async () => {

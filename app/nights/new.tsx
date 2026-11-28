@@ -23,7 +23,7 @@ import {
 import Screen from '../../components/Screen';
 import { createMahjNight, type MoneyNorm } from '../../lib/mahj-nights';
 import { fetchMyClubs, fetchMyRoles } from '../../lib/clubs';
-import { DEFAULT_THEME_ID, NIGHT_THEMES } from '../../lib/themes';
+import { DEFAULT_THEME_ID, PICKER_THEMES } from '../../lib/themes';
 import { useSession } from '../../lib/session';
 import { dateToDateString } from '../../lib/time';
 import { colors, type } from '../../lib/theme';
@@ -274,7 +274,7 @@ export default function NewMahjNightScreen() {
 
       <FormSection label="Theme">
         <View style={styles.themes}>
-          {NIGHT_THEMES.map((t) => {
+          {PICKER_THEMES.map((t) => {
             const selected = t.id === themeId;
             return (
               <Pressable

@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "draft": true,
+  "source": "DRAFT placeholder written from general knowledge of American Mahjong (NMJL) rules. Not checked against the current NMJL rulebook or card. Replace with reviewed content before relying on it.",
+  "cards": [
+    {
+      "id": "charleston",
+      "title": "Charleston",
+      "bullets": [
+        "First Charleston: pass 3 tiles right, then across, then left.",
+        "On the last pass of each Charleston you may pass blind: pass on 1 to 3 of the tiles coming to you, unseen.",
+        "Then a second Charleston: left, across, then right. Any one player can stop it.",
+        "Then an optional courtesy pass across: 0 to 3 tiles, agreed with the player opposite.",
+        "Jokers are never passed.",
+        "East starts play by discarding."
+      ]
+    },
+    {
+      "id": "calling",
+      "title": "Calling",
+      "bullets": [
+        "When a tile is discarded, anyone may call it for a pung, kong or quint, or for Mahjong.",
+        "Say \"Call\" before the next player picks up their tile.",
+        "You can't call a discard for a single or a pair, unless it gives you Mahjong.",
+        "Put the called set face up on your rack, then discard.",
+        "Jokers can fill out a pung, kong or quint, but never a single or a pair.",
+        "On your turn, you can swap the real tile for a joker in any exposed set."
+      ]
+    },
+    {
+      "id": "dead-hands",
+      "title": "Dead hands",
+      "bullets": [
+        "A hand is dead if it can't make any hand on the card, for example after a wrong exposure.",
+        "Too many or too few tiles also makes a hand dead.",
+        "So does calling Mahjong by mistake once the hand is exposed.",
+        "A dead hand stops drawing and discarding for the rest of the game.",
+        "A dead hand still pays the winner."
+      ]
+    },
+    {
+      "id": "etiquette",
+      "title": "Etiquette",
+      "bullets": [
+        "Name each tile aloud as you discard it.",
+        "Don't touch other players' tiles or racks, except to swap a joker on your turn.",
+        "Wait for the discard to land before you pick up your tile.",
+        "No coaching, unless the whole table agrees.",
+        "Don't redraw: once you've picked a tile, it's yours."
+      ]
+    }
+  ]
+}
