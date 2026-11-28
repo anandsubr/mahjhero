@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Club } from '../../lib/clubs';
 
 const searchParams: Record<string, string> = {};
@@ -21,6 +21,17 @@ vi.mock('../../lib/clubs', async (importOriginal) => {
     ...actual,
     fetchRoster: (...a: unknown[]) => fetchRoster(...a),
     fetchPendingInvites: (...a: unknown[]) => fetchPendingInvites(...a),
+  };
+});
+
+const fetchJoinRequests = vi.fn();
+const answerJoinRequest = vi.fn();
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return {
+    ...actual,
+    fetchJoinRequests: (...a: unknown[]) => fetchJoinRequests(...a),
+    answerJoinRequest: (...a: unknown[]) => answerJoinRequest(...a),
   };
 });
 
@@ -49,9 +60,9 @@ const MEMBER_ROLE = [
   { profile_id: 'test-user', role: 'member' as const, display_name: 'Ada', skill_level: null },
 ];
 
-function renderSection() {
+function renderSection(role: 'member' | 'host' = 'member') {
   render(
-    <ClubHubContext.Provider value={{ club: CLUB, role: 'member', reloadClub: vi.fn() }}>
+    <ClubHubContext.Provider value={{ club: CLUB, role, reloadClub: vi.fn() }}>
       <MembersSection />
     </ClubHubContext.Provider>,
   );
@@ -62,6 +73,8 @@ beforeEach(() => {
   for (const key of Object.keys(searchParams)) delete searchParams[key];
   fetchRoster.mockResolvedValue(MEMBER_ROLE);
   fetchPendingInvites.mockResolvedValue([]);
+  fetchJoinRequests.mockResolvedValue([]);
+  answerJoinRequest.mockResolvedValue(true);
 });
 
 /**
@@ -82,6 +95,40 @@ describe('club hub Members section', () => {
     searchParams.imported = '3';
     renderSection();
     expect(await screen.findByText(/3 invitations sent\./)).toBeTruthy();
+  });
+
+  it('shows organizers join requests at the top, and refreshes after an answer', async () => {
+    fetchJoinRequests
+      .mockResolvedValueOnce([
+        { profile_id: 'p1', display_name: 'Bea', requested_at: '2026-11-28T00:00:00Z' },
+        { profile_id: 'p2', display_name: 'Cy', requested_at: '2026-11-28T01:00:00Z' },
+      ])
+      .mockResolvedValue([
+        { profile_id: 'p2', display_name: 'Cy', requested_at: '2026-11-28T01:00:00Z' },
+      ]);
+    renderSection('host');
+    expect(await screen.findByText('Requests')).toBeTruthy();
+    expect(screen.getByText('Bea')).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Approve Bea'));
+    await waitFor(() => expect(answerJoinRequest).toHaveBeenCalledWith('c1', 'p1', true));
+    await waitFor(() => expect(screen.queryByText('Bea')).toBeNull());
+    fireEvent.click(screen.getByLabelText('Decline Cy'));
+    await waitFor(() => expect(answerJoinRequest).toHaveBeenCalledWith('c1', 'p2', false));
+    expect(fetchRoster).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows no Requests section when there are none, or to a plain member', async () => {
+    renderSection('host');
+    await screen.findByText('Ada');
+    expect(screen.queryByText('Requests')).toBeNull();
+    expect(fetchJoinRequests).toHaveBeenCalledWith('c1');
+  });
+
+  it('never asks for join requests as a plain member', async () => {
+    renderSection();
+    await screen.findByText('Ada');
+    expect(fetchJoinRequests).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('join-requests')).toBeNull();
   });
 
   it('ignores a missing or non-positive imported param', async () => {

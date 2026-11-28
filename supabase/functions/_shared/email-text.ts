@@ -1,4 +1,5 @@
 import type { Body } from './email-types.ts';
+import { HOST_PROMO } from './email-shell.ts';
 
 /**
  * `subject` becomes a raw RFC 5322 header value once it reaches the SMTP
@@ -32,10 +33,16 @@ export function assertCleanAddress(address: string): string {
  * Built from the same Body the HTML is built from, never scraped out of
  * the HTML.
  */
-export function renderText(body: Body, clubName: string, settingsUrl: string): string {
+export function renderText(
+  body: Body,
+  clubName: string,
+  settingsUrl: string,
+  promoUrl?: string,
+): string {
   const parts = [body.headline, '', ...body.paragraphs];
   if (body.cta) parts.push('', `${body.cta.label}: ${body.cta.url}`);
   parts.push('', '---', `Sent by ${clubName} on MahjHero.`, body.footerNote,
              `Notification settings: ${settingsUrl}`);
+  if (promoUrl) parts.push('', `${HOST_PROMO} ${promoUrl}`);
   return parts.join('\n');
 }

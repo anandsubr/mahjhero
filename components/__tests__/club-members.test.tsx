@@ -58,6 +58,15 @@ vi.mock('../../lib/moderation', async (importOriginal) => {
   };
 });
 
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return {
+    ...actual,
+    fetchJoinRequests: () => Promise.resolve([]),
+    answerJoinRequest: () => Promise.resolve(true),
+  };
+});
+
 const push = vi.fn();
 vi.mock('expo-router', () => ({
   useRouter: () => ({ push, back: vi.fn() }),

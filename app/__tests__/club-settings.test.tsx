@@ -53,7 +53,42 @@ vi.mock('../../lib/attachments', () => ({
   pickImages: (...args: unknown[]) => pickImages(...args),
 }));
 
+const fetchGroupLinkSettings = vi.fn();
+const setLinkRequiresApproval = vi.fn();
+const setClubArea = vi.fn();
+const shareGroupLink = vi.fn();
+const copyGroupLink = vi.fn();
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return {
+    ...actual,
+    fetchGroupLinkSettings: (...a: unknown[]) => fetchGroupLinkSettings(...a),
+    setLinkRequiresApproval: (...a: unknown[]) => setLinkRequiresApproval(...a),
+    setClubArea: (...a: unknown[]) => setClubArea(...a),
+    shareGroupLink: (...a: unknown[]) => shareGroupLink(...a),
+    copyGroupLink: (...a: unknown[]) => copyGroupLink(...a),
+  };
+});
+
+const setNightLinkEnabled = vi.fn();
+const resetNightLink = vi.fn();
+vi.mock('../../lib/mahj-nights', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/mahj-nights')>();
+  return {
+    ...actual,
+    setNightLinkEnabled: (...a: unknown[]) => setNightLinkEnabled(...a),
+    resetNightLink: (...a: unknown[]) => resetNightLink(...a),
+  };
+});
+
 import ClubSettingsScreen from '../clubs/[id]/settings';
+
+const LINK = {
+  link_token: 'tok_abcdefghijklmnopqrstuvwx',
+  link_enabled: true,
+  link_requires_approval: false,
+  area: '',
+};
 
 const CLUB = {
   id: 'c1',
@@ -81,6 +116,13 @@ beforeEach(() => {
   setClubCoverColor.mockResolvedValue({ error: null });
   setDefaultGameMode.mockResolvedValue({ error: null });
   setClubAdvanced.mockResolvedValue({ error: null });
+  fetchGroupLinkSettings.mockResolvedValue(LINK);
+  setLinkRequiresApproval.mockResolvedValue(true);
+  setClubArea.mockResolvedValue(true);
+  shareGroupLink.mockResolvedValue('copied');
+  copyGroupLink.mockResolvedValue(true);
+  setNightLinkEnabled.mockResolvedValue(true);
+  resetNightLink.mockResolvedValue('tok_fresh_abcdefghijklmnopqrs');
 });
 
 describe('access', () => {
@@ -160,6 +202,63 @@ describe('club code', () => {
     fireEvent.change(screen.getByLabelText('New group code'), { target: { value: 'OAK2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save code' }));
     expect(await screen.findByText('That code is taken.')).toBeTruthy();
+  });
+});
+
+describe('invite link', () => {
+  it('shares and copies the join link', async () => {
+    render(<ClubSettingsScreen />);
+    expect(await screen.findByRole('heading', { name: 'Invite link' })).toBeTruthy();
+    expect(screen.getByText('Anyone with this link can join the group.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Share link' }));
+    await waitFor(() => expect(shareGroupLink).toHaveBeenCalledWith('Riverside Mah Jongg', LINK.link_token));
+    expect(await screen.findByText('Link copied. Paste it into a text.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await waitFor(() => expect(copyGroupLink).toHaveBeenCalledWith(LINK.link_token));
+  });
+
+  it('turns on Ask me before people join', async () => {
+    render(<ClubSettingsScreen />);
+    fireEvent.click(await screen.findByRole('switch', { name: 'Ask me before people join' }));
+    await waitFor(() => expect(setLinkRequiresApproval).toHaveBeenCalledWith('c1', true));
+    expect(
+      await screen.findByText("Anyone with this link can ask to join. You'll see their request in Members."),
+    ).toBeTruthy();
+  });
+
+  it('turns the link off, hiding Share and Copy', async () => {
+    render(<ClubSettingsScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Turn off link' }));
+    await waitFor(() => expect(setNightLinkEnabled).toHaveBeenCalledWith('c1', false));
+    expect(await screen.findByRole('button', { name: 'Turn link back on' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share link' })).toBeNull();
+  });
+
+  it('resets the link after confirming', async () => {
+    render(<ClubSettingsScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Reset link' }));
+    expect(await screen.findByText('Reset the link?')).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Reset link' }).at(-1)!);
+    await waitFor(() => expect(resetNightLink).toHaveBeenCalledWith('c1'));
+    expect(await screen.findByText('New link ready. The old one no longer works.')).toBeTruthy();
+  });
+
+  it('saves the area', async () => {
+    render(<ClubSettingsScreen />);
+    const field = await screen.findByLabelText('Area');
+    expect(field.getAttribute('maxlength')).toBe('40');
+    expect(screen.queryByRole('button', { name: 'Save area' })).toBeNull();
+    fireEvent.change(field, { target: { value: 'Suwanee ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save area' }));
+    await waitFor(() => expect(setClubArea).toHaveBeenCalledWith('c1', 'Suwanee '));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Save area' })).toBeNull());
+  });
+
+  it('hides the section when the link settings could not be read', async () => {
+    fetchGroupLinkSettings.mockResolvedValue(null);
+    render(<ClubSettingsScreen />);
+    expect(await screen.findByText('Group code: TEST1')).toBeTruthy();
+    expect(screen.queryByTestId('invite-link-settings')).toBeNull();
   });
 });
 

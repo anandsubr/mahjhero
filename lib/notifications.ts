@@ -21,7 +21,9 @@ export type OutboxKind =
   | 'booking_invited'
   | 'booking_invite_accepted'
   | 'booking_invite_withdrawn'
-  | 'booking_cancelled_by_member';
+  | 'booking_cancelled_by_member'
+  | 'night_interest'
+  | 'join_request';
 
 /** One row of fetch_my_notifications() -- the RPC's own returns table (...)
  *  shape, column for column. */
@@ -86,7 +88,7 @@ export async function fetchNotificationUnreadCount(): Promise<number> {
 
 /**
  * A ported, condensed twin of supabase/functions/deliver-notifications/
- * templates/bodies.ts's bodyFor -- same 12 cases, same voice, collapsed
+ * templates/bodies.ts's bodyFor -- same cases, same voice, collapsed
  * from email's headline+multi-paragraph+cta+footer shape into a single
  * headline + one detail line + a destination route, since a list row has
  * one line of space, not an email's. Every headline below is bodyFor's own
@@ -111,6 +113,11 @@ function href(row: NotificationRow): string {
   return row.event_id
     ? `/clubs/${row.club_id}/events/${row.event_id}`
     : `/clubs/${row.club_id}/games`;
+}
+
+function payloadText(row: NotificationRow, key: string): string {
+  const value = row.payload[key];
+  return typeof value === 'string' ? value.trim() : '';
 }
 
 function unhandledKind(kind: never): never {
@@ -246,6 +253,27 @@ export function describeNotification(
         detail: `${actor(row, 'The person you invited')} can't make ${game(row)} anymore — their seat is open.`,
         href: href(row),
       };
+
+    case 'night_interest': {
+      const guest = payloadText(row, 'guest_name') || 'A guest';
+      const night = payloadText(row, 'night_title') || row.event_title || 'your Mahj Night';
+      const token = payloadText(row, 'link_token');
+      return {
+        headline: `${guest} wants a regular game`,
+        detail: `${guest} came to ${night} and would like to keep playing.`,
+        href: token ? `/e/${encodeURIComponent(token)}` : href(row),
+      };
+    }
+
+    case 'join_request': {
+      const who = payloadText(row, 'requester_name') || 'Someone';
+      const group = payloadText(row, 'club_name') || row.club_name;
+      return {
+        headline: 'Someone asked to join',
+        detail: `${who} asked to join ${group} through its link.`,
+        href: `/clubs/${row.club_id}/members`,
+      };
+    }
 
     default:
       return unhandledKind(row.kind);

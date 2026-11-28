@@ -764,6 +764,13 @@ describe('club codes', () => {
     expect(rpcMock).toHaveBeenCalledWith('join_club_by_code', { club_code: 'OAK2' });
   });
 
+  it('joinClubByCode opens nothing while the host has to approve', async () => {
+    rpcMock.mockResolvedValueOnce({ data: { club_id: 'c1', already_member: false, pending: true }, error: null });
+    await expect(joinClubByCode('OAK2')).resolves.toEqual({
+      clubId: null, alreadyMember: false, error: 'Request sent. A host of this group will let you in.',
+    });
+  });
+
   it('joinClubByCode maps no match', async () => {
     rpcMock.mockResolvedValueOnce({ data: null, error: null });
     await expect(joinClubByCode('NOPE')).resolves.toEqual({

@@ -40,6 +40,7 @@ describe('askAFriendToHostMessage', () => {
 describe('safeReturnPath', () => {
   it("allows this app's own night, group and message screens", () => {
     expect(safeReturnPath('/e/tok_abc')).toBe('/e/tok_abc');
+    expect(safeReturnPath('/j/tok_abc')).toBe('/j/tok_abc');
     expect(safeReturnPath('/clubs/c1/games')).toBe('/clubs/c1/games');
   });
 

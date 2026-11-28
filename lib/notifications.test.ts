@@ -176,6 +176,27 @@ describe('describeNotification', () => {
     expect(result.detail).toContain("Ben can't make");
     expect(result.detail).toContain('their seat is open');
   });
+
+  it("night_interest: names the guest and links to the night's page", () => {
+    const result = describeNotification(
+      row({
+        kind: 'night_interest',
+        payload: { guest_name: 'Gus Ortiz', night_title: 'Friday Mahj', link_token: 'tok_night' },
+      }),
+    );
+    expect(result.headline).toBe('Gus Ortiz wants a regular game');
+    expect(result.detail).toContain('came to Friday Mahj');
+    expect(result.href).toBe('/e/tok_night');
+  });
+
+  it('join_request: names who asked and links to the Members tab', () => {
+    const result = describeNotification(
+      row({ kind: 'join_request', event_id: null, payload: { requester_name: 'Yara', club_name: 'Thursday Tiles' } }),
+    );
+    expect(result.headline).toBe('Someone asked to join');
+    expect(result.detail).toBe('Yara asked to join Thursday Tiles through its link.');
+    expect(result.href).toBe('/clubs/club-1/members');
+  });
 });
 
 describe('fetchMyNotifications', () => {

@@ -461,6 +461,20 @@ verify_jwt = false
 [functions.mahj-night]
 verify_jwt = false
 
+# Pivot batch 3. Public doors like mahj-night: the token (and, for the
+# recap, the RSVP secret or a recap key) is the authorization; each
+# function verifies any signed-in caller's JWT itself.
+[functions.group-link]
+verify_jwt = false
+
+[functions.night-recap]
+verify_jwt = false
+
+# Morning-after emails, run by pg_cron like deliver-notifications; checks
+# the x-drain-secret header itself.
+[functions.night-followup]
+verify_jwt = false
+
 # ---------------------------------------------------------------------------
 # Production (app.mahjhero.com). Everything above is the LOCAL config; this
 # block overrides it only when `supabase config push` targets the prod

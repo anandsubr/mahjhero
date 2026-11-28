@@ -23,6 +23,8 @@ const claimMyRsvps = vi.fn();
 const saveRsvpSecret = vi.fn();
 const loadRsvpSecret = vi.fn();
 const setRsvpTable = vi.fn(async () => true);
+const askForRegularGame = vi.fn();
+const convertNightToGroup = vi.fn();
 vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/mahj-nights')>()),
   fetchEventPage: (...a: unknown[]) => fetchEventPage(...a),
@@ -31,6 +33,8 @@ vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
   saveRsvpSecret: (...a: unknown[]) => saveRsvpSecret(...a),
   loadRsvpSecret: (...a: unknown[]) => loadRsvpSecret(...a),
   setRsvpTable: (...a: unknown[]) => setRsvpTable(...(a as [])),
+  askForRegularGame: (...a: unknown[]) => askForRegularGame(...a),
+  convertNightToGroup: (...a: unknown[]) => convertNightToGroup(...a),
 }));
 
 const PUBLIC: EventPage = {
@@ -274,5 +278,91 @@ describe('the event page', () => {
     fetchEventPage.mockResolvedValue({ page: null, error: 'not_found' });
     render(<EventPageScreen />);
     expect(await screen.findByText("This invite isn't open")).toBeTruthy();
+  });
+  describe('after the night (Keep playing?)', () => {
+    const OVER_GUEST: EventPage = { ...GUEST, night_over: true, converted: false, group_name: null };
+
+    it('asks a guest who came whether they want a regular game, and tells the host', async () => {
+      askForRegularGame.mockResolvedValue({ error: null });
+      loadRsvpSecret.mockResolvedValue('s'.repeat(32));
+      fetchEventPage.mockResolvedValue({ page: OVER_GUEST, error: null });
+      render(<EventPageScreen />);
+      expect(await screen.findByText('Want a regular game?')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: "I'd play again" }));
+      await waitFor(() => expect(askForRegularGame).toHaveBeenCalledWith(params.token, 's'.repeat(32)));
+      expect(await screen.findByText("Thanks. We've let Priya know you'd like to play again.")).toBeTruthy();
+      expect(screen.queryByRole('button', { name: "I'd play again" })).toBeNull();
+    });
+
+    it('remembers a guest already asked', async () => {
+      fetchEventPage.mockResolvedValue({
+        page: { ...OVER_GUEST, my_rsvp: { ...OVER_GUEST.my_rsvp!, wants_more: true } },
+        error: null,
+      });
+      render(<EventPageScreen />);
+      expect(await screen.findByText("Thanks. We've let Priya know you'd like to play again.")).toBeTruthy();
+    });
+
+    it('does not ask before the night is over, once it is a group, or a maybe', async () => {
+      for (const page of [
+        GUEST,
+        { ...OVER_GUEST, converted: true, group_name: 'Friday Tiles' },
+        { ...OVER_GUEST, my_rsvp: { ...OVER_GUEST.my_rsvp!, status: 'maybe' as const } },
+      ]) {
+        fetchEventPage.mockResolvedValue({ page, error: null });
+        const { unmount } = render(<EventPageScreen />);
+        await screen.findByText('Friday Mahj');
+        expect(screen.queryByTestId('regular-game')).toBeNull();
+        unmount();
+      }
+    });
+
+    it('offers the host Keep playing? with who asked, and turns the night into a group', async () => {
+      convertNightToGroup.mockResolvedValue({ clubId: 'c1', unsent: 0, error: null });
+      fetchEventPage.mockResolvedValue({
+        page: { ...HOST, night_over: true, converted: false, keep_playing: true, wants_more_names: ['Gus', 'Yara'] },
+        error: null,
+      });
+      render(<EventPageScreen />);
+      expect(await screen.findByText('Keep playing?')).toBeTruthy();
+      expect(screen.getByText('Gus and Yara want a regular game')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Make it a group' }));
+      const name = (await screen.findByLabelText('Group name')) as HTMLInputElement;
+      expect(name.value).toBe('Friday Mahj');
+      fireEvent.change(name, { target: { value: 'Friday Tiles' } });
+      fireEvent.change(screen.getByLabelText('When do you usually play?'), { target: { value: 'First Fridays' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Start the group' }));
+      await waitFor(() => expect(convertNightToGroup).toHaveBeenCalledWith('c1', 'Friday Tiles', 'First Fridays'));
+      await waitFor(() => expect(replace).toHaveBeenCalledWith('/clubs/c1'));
+    });
+
+    it('shows the error and stays put when converting fails', async () => {
+      convertNightToGroup.mockResolvedValue({ clubId: null, unsent: 0, error: 'This night is already a group.' });
+      fetchEventPage.mockResolvedValue({ page: { ...HOST, night_over: true, keep_playing: true }, error: null });
+      render(<EventPageScreen />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Make it a group' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Start the group' }));
+      expect(await screen.findByText('This night is already a group.')).toBeTruthy();
+      expect(replace).not.toHaveBeenCalled();
+    });
+
+    it('shows no Keep playing? outside its window', async () => {
+      fetchEventPage.mockResolvedValue({ page: { ...HOST, night_over: true, keep_playing: false }, error: null });
+      render(<EventPageScreen />);
+      await screen.findByText('Guest list');
+      expect(screen.queryByTestId('keep-playing')).toBeNull();
+    });
+
+    it('links the host to the group once the night is one', async () => {
+      fetchEventPage.mockResolvedValue({
+        page: { ...HOST, night_over: true, converted: true, group_name: 'Friday Tiles', keep_playing: false },
+        error: null,
+      });
+      render(<EventPageScreen />);
+      expect(await screen.findByText('This night is now Friday Tiles')).toBeTruthy();
+      expect(screen.queryByTestId('keep-playing')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Open the group' }));
+      expect(replace).toHaveBeenCalledWith('/clubs/c1');
+    });
   });
 });

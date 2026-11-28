@@ -49,6 +49,8 @@ const ALL_KINDS: OutboxKind[] = [
   'booking_invite_accepted',
   'booking_invite_withdrawn',
   'booking_cancelled_by_member',
+  'night_interest',
+  'join_request',
 ];
 
 describe('renderMessage', () => {
@@ -118,6 +120,8 @@ describe('renderMessage', () => {
     { kind: 'booking_invite_accepted', field: 'subject', phrase: 'is in for' },
     { kind: 'booking_invite_withdrawn', field: 'subject', phrase: 'was withdrawn' },
     { kind: 'booking_cancelled_by_member', field: 'text', phrase: 'their seat is open' },
+    { kind: 'night_interest', field: 'subject', phrase: 'wants a regular game' },
+    { kind: 'join_request', field: 'subject', phrase: 'asked to join' },
   ];
 
   it.each(DISTINGUISHING_CONTENT)(
@@ -187,6 +191,32 @@ describe('renderMessage', () => {
   it('does not tell an invitee they hold a seat in the footer', () => {
     const message = renderMessage(row({ kind: 'booking_invited' }), APP);
     expect(message.text).not.toContain('a seat you hold');
+  });
+
+  it("links night_interest to the night's page and names the guest", () => {
+    const message = renderMessage(
+      row({
+        kind: 'night_interest',
+        payload: { guest_name: 'Gus', night_title: 'Friday Mahj', link_token: 'tok_night' },
+      }),
+      APP,
+    );
+    expect(message.subject).toBe('Gus wants a regular game');
+    expect(message.text).toContain('Gus came to Friday Mahj');
+    expect(message.text).toContain(`${APP}/e/tok_night`);
+  });
+
+  it("links join_request to the group's Members tab", () => {
+    const message = renderMessage(
+      row({
+        kind: 'join_request',
+        event_id: null,
+        payload: { requester_name: 'Yara', club_name: 'Thursday Tiles' },
+      }),
+      APP,
+    );
+    expect(message.subject).toBe('Yara asked to join Thursday Tiles');
+    expect(message.text).toContain(`${APP}/clubs/c1c1c1c1-0000-0000-0000-000000000001/members`);
   });
 
   it('names the person who acted', () => {

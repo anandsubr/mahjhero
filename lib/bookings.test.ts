@@ -606,6 +606,12 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
     // address case. Not booking refusals.
     'an address is required': 'create_mahj_night guard; the create screen blocks an empty address, and createErrorMessage maps it',
     'area label too long': 'create_mahj_night / set_mahj_night_details guard; both screens cap the field at 40 characters',
+    // Batch 3: convert_night_to_group and answer_join_request. lib/mahj-nights.ts
+    // convertErrorMessage words the first two; the Requests list only offers
+    // a request that is still pending, so the third is a race fallback.
+    'already a group': 'convert_night_to_group guard; mapped by lib/mahj-nights.ts convertErrorMessage',
+    'the night has not ended yet': 'convert_night_to_group guard; mapped by lib/mahj-nights.ts convertErrorMessage (the card only shows after the night)',
+    'no such request': 'answer_join_request race fallback; the Requests list only shows pending requests',
     'unknown theme': 'create_mahj_night guard; the theme always comes from lib/themes.ts',
     'unknown timezone': 'create_mahj_night guard; the zone is the device\'s own IANA name',
     'not a mahj night': 'set_mahj_night_details guard; the edit screen only calls it for a mahj_night event',

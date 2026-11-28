@@ -86,7 +86,7 @@ const REMINDER_FOOTER =
   "You're getting this because you have a seat at this game. Reminders for games you've booked can't be switched off.";
 
 /**
- * Reached only when `row.kind` isn't one of the sixteen cases below. For a
+ * Reached only when `row.kind` isn't one of the eighteen cases below. For a
  * genuine `RenderRow` that's impossible by type, which is the point: the
  * parameter type is `never`, so TypeScript narrows `row.kind` to `never`
  * in the `default:` branch below only when every member of `OutboxKind`
@@ -102,6 +102,12 @@ const REMINDER_FOOTER =
  * rather than a `TypeError` from `render.ts` reading `.subject` off
  * `undefined`.
  */
+/** A string from the row's payload, trimmed; '' when absent. */
+function payloadText(row: RenderRow, key: string): string {
+  const value = row.payload[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function unhandledKind(kind: never): never {
   throw new Error(`bodyFor: unhandled notification kind: ${String(kind)}`);
 }
@@ -344,6 +350,44 @@ export function bodyFor(row: RenderRow, appUrl: string): Body {
         cta: { label: 'See the game', url },
         footerNote: senderFooter,
       };
+
+    case 'night_interest': {
+      // Written by rsvp_wants_more (20261130100000): a guest tapped "Want a
+      // regular game?" on the night's page.
+      const guest = payloadText(row, 'guest_name') || 'A guest';
+      const night = payloadText(row, 'night_title') || row.event_title || 'your Mahj Night';
+      const token = payloadText(row, 'link_token');
+      return {
+        subject: `${guest} wants a regular game`,
+        headline: `${guest} wants a regular game`,
+        paragraphs: [
+          `${guest} came to ${night} and would like to keep playing.`,
+          'You can turn the night into a group from its page. Everyone who said yes comes along.',
+        ],
+        cta: {
+          label: 'Keep playing',
+          url: token ? `${appUrl}/e/${encodeURIComponent(token)}` : `${appUrl}/home`,
+        },
+        footerNote: `You're getting this because you hosted ${night}.`,
+      };
+    }
+
+    case 'join_request': {
+      // Written by join_group_by_link when the group asks the host to
+      // approve new members.
+      const who = payloadText(row, 'requester_name') || 'Someone';
+      const group = payloadText(row, 'club_name') || row.club_name;
+      return {
+        subject: `${who} asked to join ${group}`,
+        headline: 'Someone asked to join',
+        paragraphs: [
+          `${who} asked to join ${group} through its link.`,
+          "Let them in or say no from the group's Members tab.",
+        ],
+        cta: { label: 'See the request', url: `${appUrl}/clubs/${row.club_id}/members` },
+        footerNote: `You're getting this because you host ${group}.`,
+      };
+    }
 
     default:
       return unhandledKind(row.kind);

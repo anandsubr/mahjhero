@@ -46,6 +46,31 @@ export function parseRsvpRequest(body: unknown): RsvpRequest | null {
   };
 }
 
+/** "Want a regular game?" (batch 3): `{ action: 'wants_more', token, secret? }`. */
+export type WantsMoreRequest = { token: string; secret: string | null };
+
+export function parseWantsMoreRequest(body: unknown): WantsMoreRequest | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.action !== 'wants_more') return null;
+  if (typeof b.token !== 'string' || b.token.length < 20 || b.token.length > 100) return null;
+  const secret = typeof b.secret === 'string' && b.secret.length >= 20 ? b.secret : null;
+  return { token: b.token, secret };
+}
+
+/**
+ * Who viewed the page, for log_night_view, as a SHA-256 hex digest of the
+ * client's address, user agent and today's UTC date, salted with a server
+ * secret. The address itself is never stored; the date makes the same
+ * person a different hash tomorrow.
+ */
+export async function viewerHash(ip: string, userAgent: string, now: Date, salt: string): Promise<string> {
+  const day = now.toISOString().slice(0, 10);
+  const input = `${ip}\n${userAgent}\n${day}\n${salt}`;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /**
  * The caller's address for the per-IP rate limit. Behind Supabase's gateway
  * the first x-forwarded-for entry is the client.

@@ -9,7 +9,9 @@ import ThemeArt from '../../components/night/ThemeArt';
 import RsvpForm from '../../components/night/RsvpForm';
 import HostPanel from '../../components/night/HostPanel';
 import EventHeader from '../../components/night/EventHeader';
+import RecapCard from '../../components/night/RecapCard';
 import {
+  askForRegularGame,
   claimMyRsvps,
   eventUrl,
   fetchEventPage,
@@ -174,6 +176,17 @@ export default function EventPageScreen() {
         ) : null}
       </View>
 
+      {/* The recap, for people who were there; Keep playing? / Want a
+          regular game? sit right under it (batch 3). */}
+      {!cancelled && page.night_over && (isHost || page.my_rsvp?.status === 'going') ? (
+        <RecapCard
+          token={page.link_token ?? token}
+          secret={isHost ? null : secret}
+          signedIn={signedIn}
+          title={page.title}
+        />
+      ) : null}
+
       {isHost ? (
         <HostPanel
           page={page}
@@ -184,6 +197,7 @@ export default function EventPageScreen() {
             router.push(`/clubs/${page.club_id}/events/${page.event_id}/edit`)
           }
           onOpenGame={openGame}
+          onOpenGroup={(groupId) => router.replace(`/clubs/${groupId}`)}
           onLinkChanged={(fresh) => {
             if (fresh) {
               setToken(fresh);
@@ -211,7 +225,7 @@ export default function EventPageScreen() {
         </View>
       ) : null}
 
-      {!isHost && !cancelled ? (
+      {!isHost && !cancelled && (!page.night_over || page.my_rsvp) ? (
         <RsvpForm
           key={page.my_rsvp ? `${page.my_rsvp.status}-${page.going_count}` : 'new'}
           token={token}
@@ -227,7 +241,16 @@ export default function EventPageScreen() {
         />
       ) : null}
 
-      {(isGuest || isHost) && !cancelled ? (
+      {!isHost && !cancelled && page.night_over && !page.converted && page.my_rsvp?.status === 'going' ? (
+        <RegularGameCard
+          token={token}
+          secret={secret}
+          hostFirstName={page.host_first_name}
+          alreadyAsked={page.my_rsvp.wants_more === true}
+        />
+      ) : null}
+
+      {(isGuest || isHost) && !cancelled && !page.night_over ? (
         <CalendarButtons page={page} token={token} />
       ) : null}
 
@@ -267,6 +290,66 @@ function Fact({ label, value }: { label: string; value: string }) {
     <View style={styles.fact}>
       <Text style={styles.factLabel}>{label}</Text>
       <Text style={styles.factValue}>{value}</Text>
+    </View>
+  );
+}
+
+/**
+ * After the night (batch 3), a guest who came can ask for a regular game;
+ * the host is told (outbox 'night_interest') and sees their name under
+ * Keep playing?.
+ */
+function RegularGameCard({
+  token,
+  secret,
+  hostFirstName,
+  alreadyAsked,
+}: {
+  token: string;
+  secret: string | null;
+  hostFirstName: string;
+  alreadyAsked: boolean;
+}) {
+  const [asked, setAsked] = useState(alreadyAsked);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const host = hostFirstName || 'your host';
+
+  async function onAsk() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const result = await askForRegularGame(token, secret);
+    setBusy(false);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setAsked(true);
+  }
+
+  return (
+    <View style={styles.card} testID="regular-game">
+      <Text style={styles.cardLabel}>Want a regular game?</Text>
+      {asked ? (
+        <Text style={styles.body} accessibilityLiveRegion="polite">
+          {`Thanks. We've let ${host} know you'd like to play again.`}
+        </Text>
+      ) : (
+        <>
+          <Text style={styles.body}>
+            {`Had fun? Let ${host} know you'd like to play with this group again.`}
+          </Text>
+          {error ? (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          ) : null}
+          <Button block onPress={onAsk} loading={busy} accessibilityLabel="I'd play again">
+            I'd play again
+          </Button>
+        </>
+      )}
     </View>
   );
 }
@@ -346,6 +429,7 @@ const styles = StyleSheet.create({
   cancelledText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[800] },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 10 },
   cardLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
+  error: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
   note: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.text },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });
