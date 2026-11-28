@@ -39,8 +39,10 @@ export default function TipCard({
         <Text style={styles.title}>{title}</Text>
         {children}
         <View style={styles.actions}>
+          {/* Secondary, not primary: a tip never competes with the screen's one
+              primary action (docs/design/RULES.md §2). */}
           {action ? (
-            <Button big={false} onPress={action.onPress} accessibilityLabel={action.label}>
+            <Button variant="secondary" big={false} onPress={action.onPress} accessibilityLabel={action.label}>
               {action.label}
             </Button>
           ) : null}

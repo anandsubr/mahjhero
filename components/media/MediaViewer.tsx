@@ -66,7 +66,7 @@ export default function MediaViewer({
           accessibilityLabel="Close image viewer"
           style={styles.close}
         >
-          <XIcon size={22} color="#fff" />
+          <XIcon size={22} color={colors.onDark} />
         </Pressable>
         {items.length > 1 ? (
           <View style={styles.nav} pointerEvents="box-none">
@@ -80,7 +80,7 @@ export default function MediaViewer({
               disabled={atStart}
               style={[styles.navButton, atStart ? styles.disabled : null]}
             >
-              <ChevronLeftIcon size={28} color="#fff" />
+              <ChevronLeftIcon size={28} color={colors.onDark} />
             </Pressable>
             <Pressable
               onPress={() => {
@@ -92,7 +92,7 @@ export default function MediaViewer({
               disabled={atEnd}
               style={[styles.navButton, atEnd ? styles.disabled : null]}
             >
-              <ChevronRightIcon size={28} color="#fff" />
+              <ChevronRightIcon size={28} color={colors.onDark} />
             </Pressable>
           </View>
         ) : null}
@@ -188,8 +188,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   footerText: { flex: 1, gap: 4 },
-  caption: { color: '#fff', fontSize: 14 },
+  caption: { color: colors.onDark, fontSize: 14 },
   error: { color: colors.accent[300], fontSize: 14, fontWeight: '700' },
   remove: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  removeText: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  removeText: { color: colors.onDark, fontSize: 15, fontWeight: '700' },
 });

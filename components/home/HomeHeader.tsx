@@ -37,7 +37,7 @@ export default function HomeHeader({
         onPress={onMessages}
         style={styles.alerts}
       >
-        <MessageCircleIcon size={20} color={colors.text} />
+        <MessageCircleIcon size={26} color={colors.text} />
         {messagesUnread ? <View style={styles.dot} /> : null}
       </Pressable>
       <Pressable
@@ -46,7 +46,7 @@ export default function HomeHeader({
         onPress={onAlerts}
         style={styles.alerts}
       >
-        <BellIcon size={20} color={colors.text} />
+        <BellIcon size={26} color={colors.text} />
         {unread ? <View style={styles.dot} /> : null}
       </Pressable>
       <Pressable
@@ -63,27 +63,28 @@ export default function HomeHeader({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, paddingBottom: 12 },
-  icon: { width: 40, height: 40, borderRadius: 11 },
-  wordmark: { fontFamily: type.heading, fontSize: 26, color: colors.text },
+  // Design drift fixes §2.2: 44pt logo tile, wordmark in DM Serif 28.
+  icon: { width: 44, height: 44, borderRadius: 12 },
+  wordmark: { fontFamily: type.heading, fontSize: 28, color: colors.text },
   spacer: { flex: 1 },
   alerts: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // The notification dot: one of terracotta's sanctioned small marks.
   dot: {
     position: 'absolute',
-    top: 10,
-    right: 11,
+    top: 7,
+    right: 8,
     width: 9,
     height: 9,
     borderRadius: 4.5,
-    backgroundColor: colors.accent[600],
+    backgroundColor: colors.primary,
     borderWidth: 1.5,
-    borderColor: colors.surface,
+    borderColor: colors.bg,
   },
   avatar: {
     width: 44,
@@ -93,5 +94,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  initial: { fontFamily: type.heading, fontSize: 20, color: '#fff' },
+  initial: { fontFamily: type.bodyBold, fontSize: 20, color: colors.onDark },
 });

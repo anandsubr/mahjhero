@@ -1,7 +1,6 @@
-import { useEffect, type ReactElement } from 'react';
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Linking, Platform } from 'react-native';
+import { useEffect } from 'react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MyGame } from '../../lib/my-games';
 import type { Club, ClubRole } from '../../lib/clubs';
 
@@ -23,12 +22,6 @@ const fetchClubGames = vi.fn();
 vi.mock('../../lib/my-games', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/my-games')>();
   return { ...actual, fetchClubGames: (...a: unknown[]) => fetchClubGames(...a) };
-});
-
-const getMyCalendarFeedUrl = vi.fn();
-vi.mock('../../lib/calendar-feed', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../lib/calendar-feed')>();
-  return { ...actual, getMyCalendarFeedUrl: () => getMyCalendarFeedUrl() };
 });
 
 import GamesSection from '../clubs/[id]/(hub)/games';
@@ -71,128 +64,120 @@ function game(overrides: Partial<MyGame>): MyGame {
   };
 }
 
-const FEED_URL = 'https://proj.supabase.co/functions/v1/calendar-feed?token=abc';
+/** Whether a fetchClubGames call is the upcoming window (it ends in the future). */
+function isUpcomingCall(call: unknown[]): boolean {
+  return (call[2] as Date).getTime() > Date.now() + DAY;
+}
 
-function renderSection(role: ClubRole | null = 'member'): ReactElement {
-  const ui = (
-    <ClubHubContext.Provider value={{ club: CLUB, role, reloadClub: vi.fn() }}>
-      <GamesSection />
-    </ClubHubContext.Provider>
+/**
+ * Answers the section's two parallel reads: `upcoming` for the window that
+ * ends in the future, `past` for the one that ends now. Call it again to
+ * change the answer for later loads.
+ */
+function serve(upcoming: MyGame[] | null, past: MyGame[] | null = []) {
+  fetchClubGames.mockImplementation((...args: unknown[]) =>
+    Promise.resolve(isUpcomingCall(args) ? upcoming : past),
   );
-  render(ui);
-  return ui;
 }
 
 function windowOf(call: unknown[]): { from: number; to: number } {
   return { from: (call[1] as Date).getTime(), to: (call[2] as Date).getTime() };
 }
 
-const originalOS = Platform.OS;
-function setOS(os: string) {
-  Object.defineProperty(Platform, 'OS', { value: os, configurable: true, writable: true });
+function renderSection(role: ClubRole | null = 'member') {
+  render(
+    <ClubHubContext.Provider value={{ club: CLUB, role, reloadClub: vi.fn() }}>
+      <GamesSection />
+    </ClubHubContext.Provider>,
+  );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fetchClubGames.mockResolvedValue([]);
-  getMyCalendarFeedUrl.mockResolvedValue(FEED_URL);
-});
-
-afterEach(() => {
-  setOS(originalOS);
+  serve([], []);
 });
 
 describe('club Games section', () => {
-  it('defaults to Upcoming, fetching the next 120 days, and lists rows with their notes', async () => {
-    fetchClubGames.mockResolvedValue([
-      game({ eventId: 'e1', title: 'Strategy night', notes: 'Bring a card' }),
-    ]);
+  it('fetches the next 120 days and the last 180 days in parallel', async () => {
     renderSection();
-    expect(await screen.findByText('Strategy night')).toBeTruthy();
-    expect(screen.getByText('Bring a card')).toBeTruthy();
-    expect(screen.getByRole('tab', { name: 'Upcoming' }).getAttribute('aria-selected')).toBe('true');
-
-    const [call] = fetchClubGames.mock.calls;
-    expect(call[0]).toBe('c1');
-    const { from, to } = windowOf(call);
-    expect(Math.abs(from - Date.now())).toBeLessThan(5_000);
-    expect(Math.round((to - from) / DAY)).toBe(120);
+    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(2));
+    const calls = fetchClubGames.mock.calls;
+    expect(calls.every((c) => c[0] === 'c1')).toBe(true);
+    const upcoming = windowOf(calls.find(isUpcomingCall)!);
+    expect(Math.abs(upcoming.from - Date.now())).toBeLessThan(5_000);
+    expect(Math.round((upcoming.to - upcoming.from) / DAY)).toBe(120);
+    const past = windowOf(calls.find((c) => !isUpcomingCall(c))!);
+    expect(Math.abs(past.to - Date.now())).toBeLessThan(5_000);
+    expect(Math.round((past.to - past.from) / DAY)).toBe(180);
   });
 
-  it('opens the game a row names, in this club', async () => {
-    fetchClubGames.mockResolvedValue([game({ eventId: 'e9', title: 'Beginner table' })]);
+  it('has no All / Upcoming / Past segmented control', async () => {
+    serve([game({})]);
+    renderSection();
+    await screen.findByText('Strategy night');
+    expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryAllByRole('tab')).toHaveLength(0);
+  });
+
+  it('lists upcoming games under an Upcoming heading, soonest first, without group line or notes', async () => {
+    serve([
+      game({ eventId: 'later', title: 'Later game', startsAt: new Date(Date.now() + 9 * DAY).toISOString() }),
+      game({ eventId: 'soon', title: 'Soon game', notes: 'Bring a card', startsAt: new Date(Date.now() + DAY * 1.5).toISOString() }),
+    ]);
+    renderSection();
+    await screen.findByText('Soon game');
+    expect(screen.getByRole('heading', { name: 'Upcoming' })).toBeTruthy();
+    const rows = screen.getAllByLabelText(/^Open /).map((el) => el.getAttribute('aria-label'));
+    expect(rows[0]).toMatch(/Soon game/);
+    expect(rows[1]).toMatch(/Later game/);
+    // Inside the group, the card drops the group line and the description.
+    expect(screen.queryByText('Riverside Mah Jongg')).toBeNull();
+    expect(screen.queryByText('Bring a card')).toBeNull();
+    expect(screen.queryByText('Add to calendar')).toBeNull();
+  });
+
+  it('opens the game a row names, in this group', async () => {
+    serve([game({ eventId: 'e9', title: 'Beginner table' })]);
     renderSection();
     fireEvent.click(await screen.findByLabelText(/Open Beginner table/));
     expect(push).toHaveBeenCalledWith('/clubs/c1/events/e9');
   });
 
   it('shows the Invited tag', async () => {
-    fetchClubGames.mockResolvedValue([game({ myStatus: 'invited' })]);
+    serve([game({ myStatus: 'invited' })]);
     renderSection();
     expect(await screen.findByText('Invited')).toBeTruthy();
   });
 
-  it('Past fetches the last 180 days, newest first, and says so when empty', async () => {
-    renderSection();
-    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('tab', { name: 'Past' }));
-    expect(await screen.findByText('No past games.')).toBeTruthy();
-
-    const { from, to } = windowOf(fetchClubGames.mock.calls[1]);
-    expect(Math.abs(to - Date.now())).toBeLessThan(5_000);
-    expect(Math.round((to - from) / DAY)).toBe(180);
-  });
-
-  it('lists past games newest first', async () => {
-    fetchClubGames.mockResolvedValue([]);
-    renderSection();
-    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(1));
-    fetchClubGames.mockResolvedValue([
-      game({ eventId: 'old', title: 'Older game', startsAt: new Date(Date.now() - 20 * DAY).toISOString() }),
-      game({ eventId: 'new', title: 'Newer game', startsAt: new Date(Date.now() - 2 * DAY).toISOString() }),
-    ]);
-    fireEvent.click(screen.getByRole('tab', { name: 'Past' }));
-    await screen.findByText('Newer game');
-    const rows = screen.getAllByLabelText(/^Open /).map((el) => el.getAttribute('aria-label'));
-    expect(rows[0]).toMatch(/Newer game/);
-    expect(rows[1]).toMatch(/Older game/);
-  });
-
-  it('All spans past and upcoming in one ascending list', async () => {
-    renderSection();
-    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(1));
-    fetchClubGames.mockResolvedValue([
-      game({ eventId: 'p', title: 'Last week', startsAt: new Date(Date.now() - 7 * DAY).toISOString() }),
-      game({ eventId: 'u', title: 'Next week', startsAt: new Date(Date.now() + 7 * DAY).toISOString() }),
-    ]);
-    fireEvent.click(screen.getByRole('tab', { name: 'All' }));
-    await screen.findByText('Next week');
-    const { from, to } = windowOf(fetchClubGames.mock.calls[1]);
-    expect(Math.round((Date.now() - from) / DAY)).toBe(180);
-    expect(Math.round((to - Date.now()) / DAY)).toBe(120);
-    const rows = screen.getAllByLabelText(/^Open /).map((el) => el.getAttribute('aria-label'));
-    expect(rows[0]).toMatch(/Last week/);
-    expect(rows[1]).toMatch(/Next week/);
-  });
-
-  it('keeps only the newest segment when switching quickly', async () => {
-    let resolveUpcoming: (v: MyGame[]) => void = () => {};
-    fetchClubGames.mockReturnValueOnce(new Promise<MyGame[]>((r) => { resolveUpcoming = r; }));
-    fetchClubGames.mockResolvedValueOnce([]);
-    renderSection();
-    fireEvent.click(screen.getByRole('tab', { name: 'Past' }));
-    expect(await screen.findByText('No past games.')).toBeTruthy();
-    await act(async () => {
-      resolveUpcoming([game({ title: 'Stale upcoming' })]);
-      await Promise.resolve();
+  describe('Past games link', () => {
+    it('shows under the list when past games exist and opens the past list', async () => {
+      serve([game({})], [game({ eventId: 'p1', startsAt: new Date(Date.now() - 3 * DAY).toISOString() })]);
+      renderSection();
+      fireEvent.click(await screen.findByLabelText('Past games'));
+      expect(push).toHaveBeenCalledWith('/clubs/c1/past');
+      // Past games are not listed inline.
+      expect(screen.getAllByLabelText(/^Open /)).toHaveLength(1);
     });
-    expect(screen.queryByText('Stale upcoming')).toBeNull();
-    expect(screen.getByText('No past games.')).toBeTruthy();
+
+    it('is hidden when there are no past games', async () => {
+      serve([game({})], []);
+      renderSection();
+      await screen.findByText('Strategy night');
+      expect(screen.queryByLabelText('Past games')).toBeNull();
+    });
+
+    it('shows under the empty state when only past games exist', async () => {
+      serve([], [game({ startsAt: new Date(Date.now() - 3 * DAY).toISOString() })]);
+      renderSection();
+      const empty = await screen.findByTestId('club-games-empty');
+      await waitFor(() => expect(screen.getByLabelText('Past games')).toBeTruthy());
+      expect(empty.contains(screen.getByLabelText('Past games'))).toBe(true);
+    });
   });
 
   it('refetches on refocus', async () => {
     renderSection();
-    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(fetchClubGames).toHaveBeenCalledTimes(2));
     const callbacks = Array.from(
       new Set(useFocusEffectSpy.mock.calls.map((c) => c[0] as () => void)),
     );
@@ -200,136 +185,77 @@ describe('club Games section', () => {
       callbacks.forEach((cb) => cb());
       await Promise.resolve();
     });
-    expect(fetchClubGames).toHaveBeenCalledTimes(2);
+    expect(fetchClubGames).toHaveBeenCalledTimes(4);
+  });
+
+  it('keeps only the newest load when a refocus overlaps the first', async () => {
+    let resolveFirst: (v: MyGame[]) => void = () => {};
+    fetchClubGames.mockImplementationOnce(
+      () => new Promise<MyGame[]>((r) => { resolveFirst = r; }),
+    );
+    fetchClubGames.mockImplementationOnce(() => Promise.resolve([]));
+    renderSection();
+    const callbacks = Array.from(
+      new Set(useFocusEffectSpy.mock.calls.map((c) => c[0] as () => void)),
+    );
+    serve([game({ title: 'Fresh game' })]);
+    await act(async () => {
+      callbacks.forEach((cb) => cb());
+    });
+    expect(await screen.findByText('Fresh game')).toBeTruthy();
+    await act(async () => {
+      resolveFirst([game({ title: 'Stale game' })]);
+      await Promise.resolve();
+    });
+    expect(screen.queryByText('Stale game')).toBeNull();
+    expect(screen.getByText('Fresh game')).toBeTruthy();
   });
 
   it('reports a failed load with Retry, not as an empty list', async () => {
-    fetchClubGames.mockResolvedValueOnce(null);
+    serve(null);
     renderSection();
     expect(await screen.findByText('Could not load games.')).toBeTruthy();
-    expect(screen.queryByText('No games yet. Pick a night and invite your table.')).toBeNull();
-    fetchClubGames.mockResolvedValueOnce([game({ title: 'Back again' })]);
+    expect(screen.queryByTestId('club-games-empty')).toBeNull();
+    serve([game({ title: 'Back again' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Back again')).toBeTruthy();
     expect(screen.queryByText('Could not load games.')).toBeNull();
   });
 
-  describe('empty state and New game', () => {
-    it('members see the empty copy and no New game', async () => {
+  describe('empty state and Host a game', () => {
+    it('members see the empty copy and no footer button', async () => {
       renderSection('member');
-      expect(await screen.findByText('No games yet. Pick a night and invite your table.')).toBeTruthy();
-      expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
-      expect(screen.getByRole('button', { name: 'Add to calendar' })).toBeTruthy();
+      const empty = await screen.findByTestId('club-games-empty');
+      expect(empty.textContent).toContain('No games yet');
+      expect(empty.textContent).toContain('Pick a night and invite your table.');
+      expect(screen.queryByRole('button', { name: 'Host a game' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
     });
 
-    it('co-organizers do not get New game either (creation is host-only)', async () => {
+    it('co-organizers do not get Host a game either (creation is host-only)', async () => {
       renderSection('co_organizer');
-      await screen.findByText('No games yet. Pick a night and invite your table.');
-      expect(screen.queryByRole('button', { name: 'New game' })).toBeNull();
+      await screen.findByTestId('club-games-empty');
+      expect(screen.queryByRole('button', { name: 'Host a game' })).toBeNull();
     });
 
-    it('hosts get New game in the footer, opening the new-game screen', async () => {
-      fetchClubGames.mockResolvedValue([game({})]);
+    it('hosts get one "+ Host a game" footer button, opening the new-game screen', async () => {
+      serve([game({})]);
       renderSection('host');
       await screen.findByText('Strategy night');
-      const buttons = screen.getAllByRole('button', { name: 'New game' });
+      const buttons = screen.getAllByRole('button', { name: 'Host a game' });
       expect(buttons).toHaveLength(1);
+      expect(buttons[0].textContent).toContain('+ Host a game');
       fireEvent.click(buttons[0]);
       expect(push).toHaveBeenCalledWith('/clubs/c1/events/new');
     });
 
-    // Linen & Jade §4: one New game per screen -- the pinned footer's.
-    it('hosts get only the footer New game under the empty state', async () => {
+    it('hosts get only the footer button under the empty state', async () => {
       renderSection('host');
-      await screen.findByText('No games yet. Pick a night and invite your table.');
-      const buttons = screen.getAllByRole('button', { name: 'New game' });
+      await screen.findByTestId('club-games-empty');
+      const buttons = screen.getAllByRole('button', { name: 'Host a game' });
       expect(buttons).toHaveLength(1);
       fireEvent.click(buttons[0]);
       expect(push).toHaveBeenCalledWith('/clubs/c1/events/new');
-    });
-  });
-
-  describe('Add to calendar', () => {
-    it('on web opens the sheet with the https link and copies it', async () => {
-      const writeText = vi.fn().mockResolvedValue(undefined);
-      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-      renderSection();
-      fireEvent.click(await screen.findByRole('button', { name: 'Add to calendar' }));
-      const sheet = await screen.findByTestId('calendar-link-sheet');
-      expect(within(sheet).getByText(FEED_URL)).toBeTruthy();
-      expect(
-        within(sheet).getByText('Add it in your calendar app under ‘Subscribe to calendar’.'),
-      ).toBeTruthy();
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Copy link' }));
-      await waitFor(() => expect(writeText).toHaveBeenCalledWith(FEED_URL));
-      expect(await within(sheet).findByText('Copied')).toBeTruthy();
-      expect(within(sheet).getByRole('button', { name: 'Copied' })).toBeTruthy();
-      expect(within(sheet).getByRole('heading', { name: 'Add to calendar' })).toBeTruthy();
-      // Only the ✕ is announced as Close; the scrim is hidden.
-      expect(screen.getAllByRole('button', { name: 'Close' })).toHaveLength(1);
-      expect(screen.getByTestId('calendar-link-scrim').getAttribute('aria-hidden')).toBe('true');
-    });
-
-    it('fetches the link once when Add to calendar is tapped twice quickly', async () => {
-      renderSection();
-      const button = await screen.findByRole('button', { name: 'Add to calendar' });
-      fireEvent.click(button);
-      fireEvent.click(button);
-      await screen.findByTestId('calendar-link-sheet');
-      expect(getMyCalendarFeedUrl).toHaveBeenCalledTimes(1);
-    });
-
-    it('marks the segments as tabs with the selected one', async () => {
-      renderSection();
-      expect(screen.getByRole('tablist')).toBeTruthy();
-      expect(screen.getAllByRole('tab')).toHaveLength(3);
-      expect(screen.getByRole('tab', { name: 'Upcoming' }).getAttribute('aria-selected')).toBe('true');
-      expect(screen.getByRole('tab', { name: 'Past' }).getAttribute('aria-selected')).toBe('false');
-      await waitFor(() => expect(fetchClubGames).toHaveBeenCalled());
-    });
-
-    it('on web survives an unavailable clipboard, leaving the link on screen', async () => {
-      Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
-      renderSection();
-      fireEvent.click(await screen.findByRole('button', { name: 'Add to calendar' }));
-      const sheet = await screen.findByTestId('calendar-link-sheet');
-      fireEvent.click(within(sheet).getByRole('button', { name: 'Copy link' }));
-      await act(async () => {
-        await Promise.resolve();
-      });
-      expect(within(sheet).getByText(FEED_URL)).toBeTruthy();
-      expect(within(sheet).queryByText('Copied')).toBeNull();
-    });
-
-    it('shows an inline error when the link cannot be fetched', async () => {
-      getMyCalendarFeedUrl.mockResolvedValue(null);
-      renderSection();
-      fireEvent.click(await screen.findByRole('button', { name: 'Add to calendar' }));
-      expect(await screen.findByText('Could not get your calendar link.')).toBeTruthy();
-      expect(screen.queryByTestId('calendar-link-sheet')).toBeNull();
-    });
-
-    it('on native subscribes via webcal://, with no sheet', async () => {
-      setOS('ios');
-      const open = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
-      renderSection();
-      fireEvent.click(await screen.findByRole('button', { name: 'Add to calendar' }));
-      await waitFor(() =>
-        expect(open).toHaveBeenCalledWith('webcal://proj.supabase.co/functions/v1/calendar-feed?token=abc'),
-      );
-      expect(screen.queryByTestId('calendar-link-sheet')).toBeNull();
-      open.mockRestore();
-    });
-
-    it('on native falls back to the sheet (with Share link) when webcal cannot open', async () => {
-      setOS('ios');
-      const open = vi.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
-      renderSection();
-      fireEvent.click(await screen.findByRole('button', { name: 'Add to calendar' }));
-      const sheet = await screen.findByTestId('calendar-link-sheet');
-      expect(within(sheet).getByRole('button', { name: 'Share link' })).toBeTruthy();
-      expect(within(sheet).queryByRole('button', { name: 'Copy link' })).toBeNull();
-      open.mockRestore();
     });
   });
 });

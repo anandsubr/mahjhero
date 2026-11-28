@@ -43,7 +43,9 @@ export default function SectionButtons({
       {sections.map(({ key, label }) => {
         const selected = key === active;
         const Icon = ICONS[key];
-        const fg = selected ? colors.accent[800] : '#fff';
+        // Design drift fixes §1.3: ink when active, muted otherwise, and an
+        // ink underline -- no filled pill.
+        const fg = selected ? colors.text : colors.textMuted;
         return (
           <Pressable
             key={key}
@@ -53,11 +55,7 @@ export default function SectionButtons({
             // prop is what reaches the DOM (same as HomeSwitch).
             aria-selected={selected}
             onPress={() => onSelect(key)}
-            style={({ pressed }) => [
-              styles.button,
-              selected && styles.selected,
-              pressed && !selected && styles.pressed,
-            ]}
+            style={({ pressed }) => [styles.button, pressed && !selected && styles.pressed]}
           >
             <Icon size={22} color={fg} />
             <Text
@@ -69,6 +67,7 @@ export default function SectionButtons({
             >
               {label}
             </Text>
+            <View style={[styles.underline, selected && styles.underlineOn]} />
           </Pressable>
         );
       })}
@@ -79,22 +78,20 @@ export default function SectionButtons({
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
-    gap: 6,
-    paddingHorizontal: 16,
-    paddingTop: 14,
-    paddingBottom: 12,
+    paddingHorizontal: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.divider,
   },
   button: {
     flex: 1,
     minWidth: 0,
-    height: 60,
-    borderRadius: 18,
+    paddingTop: 10,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-end',
     gap: 4,
-    backgroundColor: 'transparent',
   },
-  selected: { backgroundColor: colors.bg },
   pressed: { opacity: 0.7 },
-  label: { fontFamily: type.bodyBold, fontSize: 13 },
+  label: { fontFamily: type.bodySemiBold, fontSize: 16 },
+  underline: { height: 3, width: '60%', borderRadius: 2, marginTop: 6, backgroundColor: 'transparent' },
+  underlineOn: { backgroundColor: colors.text },
 });

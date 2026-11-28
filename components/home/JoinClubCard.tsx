@@ -64,7 +64,7 @@ export default function JoinClubCard({ onJoined }: { onJoined: (clubId: string) 
           style={[styles.join, disabled && styles.joinDisabled]}
         >
           {busy ? (
-            <ActivityIndicator color="#fff" />
+            <ActivityIndicator color={colors.text} />
           ) : (
             <Text style={[styles.joinText, disabled && styles.joinTextDisabled]}>Join</Text>
           )}
@@ -85,11 +85,13 @@ const styles = StyleSheet.create({
   },
   inputFilled: { letterSpacing: 2 },
   join: {
-    minWidth: 76, minHeight: 48, borderRadius: radius.pill, backgroundColor: colors.accent[700],
+    // Secondary (docs/design/RULES.md §2): the screen's primary is elsewhere.
+    minWidth: 76, minHeight: 48, borderRadius: radius.pill, backgroundColor: colors.neutral[100],
+    borderWidth: 1, borderColor: colors.divider,
     alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18,
   },
   joinDisabled: { backgroundColor: colors.neutral[300] },
-  joinText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  joinText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   joinTextDisabled: { color: colors.neutral[600] },
-  error: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.accent[700] },
+  error: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700] },
 });

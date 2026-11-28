@@ -132,6 +132,26 @@ export const colors = {
   // The club header scrim over a cover photo (Linen & Jade §4):
   // accent-2-900 at 48%.
   coverScrim: withAlpha(accent2[900], 0.48),
+  // Role tokens (design drift fixes, docs/design/RULES.md). Screens use
+  // these, not raw ramp steps, for the three things that drifted most.
+  //
+  // The one primary action on a screen: accent-500 with an accent-700 lip
+  // and an INK label. Cream on accent-500 is 2.75:1 (fails even large
+  // text); ink on it is 5.18:1. Pinned in lib/theme.test.ts.
+  primary: accent[500],
+  primaryPressed: accent[600],
+  primaryLip: accent[700],
+  onPrimary: TEXT,
+  // A selected chip / segment: a raised neutral-100 pill with an ink label
+  // inside a surface track. Never a terracotta fill.
+  selectedFill: neutral[100],
+  selectedText: TEXT,
+  // Text and icons on a dark or filled ground (accent-700 badges, jade
+  // avatar, the photo viewer): Linen & Jade's warm cream, never pure white.
+  onDark: '#faf5ee',
+  // Role labels on game cards: the jade dot and "Hosting".
+  statusDot: accent2[600],
+  statusText: accent2[700],
   avatar,
   neutral,
   accent,

@@ -1138,7 +1138,7 @@ export default function CheckInScreen() {
           <Text style={[styles.avatarText, { color: pair.fg }]}>{displayName.trim().charAt(0).toUpperCase() || '?'}</Text>
           {here ? (
             <View style={styles.hereBadge}>
-              <CheckIcon size={10} color="#fff" />
+              <CheckIcon size={10} color={colors.onDark} />
             </View>
           ) : null}
         </View>
@@ -1385,7 +1385,7 @@ export default function CheckInScreen() {
           !windowOpen && styles.faded,
         ]}
       >
-        <UserPlusIcon size={18} color="#fff" />
+        <UserPlusIcon size={18} color={colors.onPrimary} />
         <Text style={styles.walkInText}>Add a walk-in</Text>
       </Pressable>
     </View>
@@ -1543,10 +1543,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
-  chipOn: { backgroundColor: colors.accent[700] },
+  chipOn: { backgroundColor: colors.selectedFill, ...shadow.sm },
   chipText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
   chipCount: { fontFamily: type.bodyBold, fontSize: 12, color: colors.text, opacity: 0.75 },
-  chipTextOn: { color: '#fff' },
+  chipTextOn: { color: colors.selectedText },
   list: {
     width: '100%',
     maxWidth: layout.contentMaxWidth,
@@ -1637,14 +1637,14 @@ const styles = StyleSheet.create({
   walkInButton: {
     height: 50,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
   },
-  walkInButtonPressed: { backgroundColor: colors.accent[800] },
-  walkInText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  walkInButtonPressed: { backgroundColor: colors.primaryPressed },
+  walkInText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   // The walk-in picker: SeatSheet's bottom-sheet shell.
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   scrim: {

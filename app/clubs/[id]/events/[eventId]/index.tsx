@@ -16,6 +16,8 @@ import CheckInControl from '../../../../../components/CheckInControl';
 import CompactHeader from '../../../../../components/CompactHeader';
 import ErrorBanner from '../../../../../components/ErrorBanner';
 import RoundTimer from '../../../../../components/RoundTimer';
+import AddToCalendar from '../../../../../components/AddToCalendar';
+import { appOrigin } from '../../../../../lib/mahj-nights';
 import Screen from '../../../../../components/Screen';
 import Tag from '../../../../../components/Tag';
 import TableCard from '../../../../../components/TableCard';
@@ -1106,6 +1108,19 @@ export default function EventScreen() {
             Part of a series —{' '}
             {frequencyLabel(series.frequency, series.weekday, series.nth_week)}
           </Text>
+        ) : null}
+        {event.status !== 'cancelled' && Date.parse(event.ends_at) > Date.now() ? (
+          <AddToCalendar
+            uid={event.id}
+            facts={{
+              title: gameHeadline(event.title, event.game_mode),
+              startsAt: event.starts_at,
+              endsAt: event.ends_at,
+              address: event.venue_name,
+              details: event.notes ?? '',
+              url: `${appOrigin()}/clubs/${clubId}/events/${eventId}`,
+            }}
+          />
         ) : null}
       </View>
 

@@ -282,9 +282,9 @@ const styles = StyleSheet.create({
     width: SEND_SIZE,
     height: SEND_SIZE,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sendPressed: { backgroundColor: colors.accent[800] },
+  sendPressed: { backgroundColor: colors.primaryPressed },
 });

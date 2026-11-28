@@ -682,7 +682,7 @@ test.describe('signed in', () => {
       test(`home clubs at ${vp.name}`, async ({ page }) => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto('/home');
-        await page.getByRole('button', { name: /^Groups/ }).click();
+        await page.getByRole('tab', { name: 'Groups' }).click();
         await expect(page.getByText('Riverside Mah Jongg')).toBeVisible();
         await captureScreen(page, vp, `home-clubs-${vp.name}.png`, [
           'div:has(> [data-testid^="glyph-"])',
@@ -754,15 +754,14 @@ test.describe('signed in', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(`/clubs/${seeded.clubId}/games`);
         await expect(page.getByText('Riverside Mah Jongg', { exact: true })).toBeVisible();
-        await expect(page.getByText('Group code:')).toBeVisible();
-        await expect(page.getByRole('tab', { name: 'Upcoming', selected: true })).toBeVisible();
-        await expect(page.getByText('No games yet. Pick a night and invite your table.')).toBeVisible();
-        // Exactly one "New game" button now: the pinned footer's (host-only,
-        // there regardless of segment). The empty state's own copy of it was
-        // dropped in the Linen & Jade re-theme.
-        await expect(page.getByRole('button', { name: 'New game' })).toHaveCount(1);
-        await expect(page.getByRole('button', { name: 'New game' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Add to calendar' })).toBeVisible();
+        // Design drift fixes (docs/design/drift-fixes/club-empty.png): no
+        // Group code line, no All/Upcoming/Past control, the tile-fan empty
+        // state, and one "+ Host a game" footer button (Add to calendar
+        // moved to the game screen).
+        await expect(page.getByText('No games yet', { exact: true })).toBeVisible();
+        await expect(page.getByText('Pick a night and invite your table.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Host a game' })).toHaveCount(1);
+        await expect(page.getByRole('button', { name: 'Add to calendar' })).toHaveCount(0);
         // `CLUB_HUB_HEADER_CODE_ROW_MASK` -- see its own comment below.
         await captureScreen(page, vp, `club-games-${vp.name}.png`, CLUB_HUB_HEADER_CODE_ROW_MASK);
       });
@@ -1008,7 +1007,8 @@ test.describe('signed in', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(`/clubs/${seeded.clubId}/settings`);
         await expect(page.getByText('Group settings', { exact: true })).toBeVisible();
-        await expect(page.getByText('Cover', { exact: true })).toBeVisible();
+        // The Cover section is hidden (design drift fixes §2.3).
+        await expect(page.getByText('Cover', { exact: true })).toHaveCount(0);
         await expect(page.getByText('Group code:')).toBeVisible();
         await expect(page.getByText('New games default to invite-only')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Venues' })).toBeVisible();
@@ -1285,7 +1285,7 @@ test.describe('signed in', () => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await seedUnreadClubMessage(seeded.clubId, userId.slice(0, 8));
         await page.goto('/home');
-        await page.getByRole('button', { name: /^Groups/ }).click();
+        await page.getByRole('tab', { name: 'Groups' }).click();
         // ClubCard composes the unread count straight into its
         // accessibilityLabel (components/home/ClubCard.tsx,
         // `unreadSuffix`, lib/messages.ts) rather than leaving it on
@@ -1717,7 +1717,7 @@ test.describe('signed in', () => {
         await setDismissedGuides(userId, []);
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto('/home');
-        await page.getByRole('button', { name: /^Groups/ }).click();
+        await page.getByRole('tab', { name: 'Groups' }).click();
         const card = page.getByTestId(`host-checklist-${seeded.clubId}`);
         await expect(card.getByText('Get Riverside Mah Jongg going')).toBeVisible();
         await expect(card.getByText('Schedule your first game')).toBeVisible();

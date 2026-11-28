@@ -23,7 +23,7 @@ import { pickImages } from '../../../../lib/attachments';
 import { canInvite } from '../../../../lib/clubs';
 import { GENERIC_ERROR } from '../../../../lib/constants';
 import { useSession } from '../../../../lib/session';
-import { colors, radius, type } from '../../../../lib/theme';
+import { colors, radius, shadow, type } from '../../../../lib/theme';
 
 type Kind = 'photo' | 'file';
 
@@ -274,9 +274,9 @@ export default function PhotosSection() {
             ]}
           >
             {uploading ? (
-              <ActivityIndicator size="small" color="#fff" />
+              <ActivityIndicator size="small" color={colors.onPrimary} />
             ) : (
-              <PlusIcon size={22} color="#fff" />
+              <PlusIcon size={22} color={colors.onPrimary} />
             )}
           </Pressable>
         </View>
@@ -401,18 +401,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  optionSelected: { backgroundColor: colors.accent[700] },
+  optionSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
   optionLabel: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
-  optionLabelSelected: { color: '#fff' },
+  optionLabelSelected: { color: colors.selectedText },
   add: {
     width: 48,
     height: 48,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addPressed: { backgroundColor: colors.accent[800] },
+  addPressed: { backgroundColor: colors.primaryPressed },
   addDisabled: { opacity: 0.6 },
   progress: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 12 },
   progressText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },

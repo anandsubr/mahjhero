@@ -29,6 +29,7 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import Button from '../Button';
+import { colors } from '../../lib/theme';
 
 describe('Button', () => {
   it('renders aria-disabled="true" and aria-busy="false" when disabled', () => {
@@ -131,14 +132,23 @@ describe('Button: the label face', () => {
   });
 });
 
-// The Linen & Jade accent (#df7a55) is too bright for cream text (2.75:1),
-// so primary fills and ghost labels use accent[700] (#9e4626) instead.
-describe('Button: accent variants use accent[700]', () => {
-  it('fills primary with accent[700] behind a cream label', () => {
+// Design drift fixes (docs/design/RULES.md): the one primary action is
+// accent-500 (#df7a55) with an accent-700 lip and an ink label -- cream on
+// accent-500 is only 2.75:1. Ghost labels stay accent[700] (#9e4626).
+describe('Button: primary and ghost colours', () => {
+  it('fills primary with accent-500, an accent-700 lip and an ink label', () => {
     render(<Button onPress={() => {}}>Create game</Button>);
     const button = screen.getByRole('button', { name: 'Create game' });
-    expect(getComputedStyle(button).backgroundColor).toBe('rgb(158, 70, 38)');
-    expect(getComputedStyle(screen.getByText('Create game')).color).toBe('rgb(250, 245, 238)');
+    const style = getComputedStyle(button);
+    expect(style.backgroundColor).toBe('rgb(223, 122, 85)');
+    expect(style.backgroundColor).toBe(hexToRgb(colors.primary));
+    expect(style.borderBottomWidth).toBe('4px');
+    expect(style.borderBottomColor).toBe(hexToRgb(colors.primaryLip));
+    expect(style.borderBottomColor).toBe('rgb(158, 70, 38)');
+    expect(getComputedStyle(screen.getByText('Create game')).color).toBe(
+      hexToRgb(colors.onPrimary),
+    );
+    expect(colors.onPrimary).toBe(colors.text);
   });
 
   it('sets the ghost label in accent[700]', () => {
@@ -150,3 +160,8 @@ describe('Button: accent variants use accent[700]', () => {
     expect(getComputedStyle(screen.getByText('Back')).color).toBe('rgb(158, 70, 38)');
   });
 });
+
+function hexToRgb(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}

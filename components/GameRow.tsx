@@ -1,60 +1,64 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import MahjongTile from './MahjongTile';
-import { CheckIcon, ChevronRightIcon, PeopleIcon } from './icons';
+import { ChevronRightIcon } from './icons';
 import { glyphForClub } from '../lib/dashboard';
 import { formatEventTime } from '../lib/events';
 import { dateColumn, gameHeadline } from '../lib/home';
 import type { MyGame } from '../lib/my-games';
-import { colors, radius, type } from '../lib/theme';
+import { colors, shadow, type } from '../lib/theme';
 
-export function statusTag(game: MyGame): { label: string; tone: 'going' | 'hosting' | 'neutral' } {
+/**
+ * The viewer's part in a game, as the plain role label after the seat count
+ * (design drift fixes §1.4): a dot and a word, no filled chip. `jade` is
+ * the viewer's own commitment (hosting, going); `muted` is everything else.
+ */
+export function statusTag(game: MyGame): { label: string; tone: 'jade' | 'muted' } {
   switch (game.myStatus) {
     case 'hosting':
-      return { label: "You're hosting", tone: 'hosting' };
+      return { label: 'Hosting', tone: 'jade' };
+    case 'going':
+      return { label: game.tableLabel ? `Going · ${game.tableLabel}` : 'Going', tone: 'jade' };
     case 'waitlisted':
       return {
         label: game.waitlistPosition ? `Waitlist #${game.waitlistPosition}` : 'Waitlist',
-        tone: 'neutral',
+        tone: 'muted',
       };
-    case 'not':
-      return { label: 'Not going', tone: 'neutral' };
-    case 'maybe':
-      return { label: 'Maybe', tone: 'neutral' };
     case 'invited':
-      return { label: 'Invited', tone: 'hosting' };
-    case 'going':
-      if (game.tableLabel) return { label: game.tableLabel, tone: 'going' };
-      if (game.seatingMode === 'open_seating') return { label: 'Open seating', tone: 'going' };
-      return { label: "You're going", tone: 'going' };
+      return { label: 'Invited', tone: 'muted' };
+    case 'maybe':
+      return { label: 'Maybe', tone: 'muted' };
+    case 'not':
+      return { label: 'Not going', tone: 'muted' };
   }
 }
 
+/** "1 of 8 seats" (§1.7); an uncapped open-seating game is "5 going". */
 export function seatsLabel(game: MyGame): string {
   return game.capacity === null
     ? `${game.seatsTaken} going`
-    : `${game.seatsTaken}/${game.capacity}`;
+    : `${game.seatsTaken} of ${game.capacity} seats`;
 }
 
 /**
- * One game in a list (Design V3 "shared game row"): date column, optional
- * club line, headline (title or its fallback), "time · venue", optional
- * description, tags (seats, status, and "Updated" when the game's details
- * changed since you last opened it — never on a past game), chevron. Used
- * by Home's My games and the club Games section.
+ * One game, as a card (design drift fixes §2.2; docs/design/drift-fixes/
+ * home.png): weekday over the day numeral, then the title, the group line
+ * (Home only -- inside a group it's redundant), "time · place", and
+ * "1 of 8 seats" with the viewer's role label. Shared by Home, the group's
+ * Games and Past games, and Alerts.
  */
 export default function GameRow({
   game,
   showClub = false,
   description,
   past = false,
-  last = false,
   onPress,
 }: {
   game: MyGame;
   showClub?: boolean;
   description?: string | null;
   past?: boolean;
+  /** Kept for callers; cards are separated by a gap, not a divider. */
   last?: boolean;
   onPress: (game: MyGame) => void;
 }) {
@@ -62,6 +66,7 @@ export default function GameRow({
   const date = dateColumn(game.startsAt, game.timezone);
   const time = formatEventTime(game.startsAt, game.timezone);
   const tag = statusTag(game);
+  const place = game.venueName ? `${time} · ${game.venueName}` : time;
 
   return (
     <Pressable
@@ -69,105 +74,77 @@ export default function GameRow({
       accessibilityLabel={`Open ${headline}, ${game.clubName}, ${date.weekday} ${date.day} ${date.month}, ${time}`}
       onPress={() => onPress(game)}
       style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-        styles.row,
-        !last && styles.divider,
+        styles.card,
         (pressed || hovered) && styles.pressed,
         past && styles.past,
       ]}
     >
       <View style={styles.dateCol} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <Text style={styles.month}>{date.month}</Text>
-        <Text style={styles.day}>{date.day}</Text>
         <Text style={styles.weekday}>{date.weekday}</Text>
+        <Text style={styles.day}>{date.day}</Text>
       </View>
 
       <View style={styles.body}>
+        <Text style={styles.headline} numberOfLines={1}>{headline}</Text>
         {showClub ? (
           <View style={styles.clubLine}>
             <MahjongTile suit={glyphForClub(game.clubId)} size="mini" />
-            <Text style={styles.clubName} numberOfLines={1}>{game.clubName}</Text>
+            <Text style={styles.muted} numberOfLines={1}>{game.clubName}</Text>
           </View>
         ) : null}
-        <Text style={styles.headline} numberOfLines={1}>{headline}</Text>
-        <Text style={styles.meta} numberOfLines={1}>{`${time} · ${game.venueName}`}</Text>
+        <Text style={styles.muted} numberOfLines={1}>{place}</Text>
         {description ? (
-          <Text style={styles.description} numberOfLines={1}>{description}</Text>
+          <Text style={styles.muted} numberOfLines={1}>{description}</Text>
         ) : null}
-        <View style={styles.tags}>
-          <View style={[styles.pill, styles.pillNeutral]}>
-            <PeopleIcon size={13} color={colors.neutral[800]} />
-            <Text style={[styles.pillText, { color: colors.neutral[800] }]}>{seatsLabel(game)}</Text>
-          </View>
-          <View
-            style={[
-              styles.pill,
-              tag.tone === 'going' ? styles.pillGoing
-                : tag.tone === 'hosting' ? styles.pillHosting
-                : styles.pillMuted,
-            ]}
-          >
-            {tag.tone === 'going' ? <CheckIcon size={13} color={colors.accent2[800]} /> : null}
-            <Text
-              style={[
-                styles.pillText,
-                {
-                  color: tag.tone === 'going' ? colors.accent2[800]
-                    : tag.tone === 'hosting' ? colors.accent[800]
-                    : colors.neutral[800],
-                },
-              ]}
-            >
+        <View style={styles.metaRow}>
+          <Text style={styles.seats}>{seatsLabel(game)}</Text>
+          <View style={styles.role}>
+            <View style={[styles.dot, tag.tone === 'jade' ? styles.dotJade : styles.dotMuted]} />
+            <Text style={[styles.roleText, tag.tone === 'jade' ? styles.roleJade : styles.roleMuted]}>
               {tag.label}
             </Text>
           </View>
-          {game.updated && !past ? (
-            <View style={[styles.pill, styles.pillHosting]}>
-              <Text style={[styles.pillText, { color: colors.accent[800] }]}>Updated</Text>
-            </View>
-          ) : null}
+          {game.updated && !past ? <Text style={styles.updated}>Updated</Text> : null}
         </View>
       </View>
 
-      <View style={styles.chevron}>
-        <ChevronRightIcon size={18} color={colors.neutral[700]} />
-      </View>
+      <ChevronRightIcon size={22} color={colors.textMuted} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  row: {
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 12,
+    gap: 14,
+    paddingVertical: 18,
+    paddingHorizontal: 16,
+    borderRadius: 24,
+    backgroundColor: colors.neutral[100],
+    ...shadow.sm,
   },
-  divider: { borderBottomWidth: 1, borderBottomColor: colors.divider },
   pressed: { backgroundColor: colors.surface },
   past: { opacity: 0.6 },
   dateCol: { width: 56, alignItems: 'center' },
-  month: {
-    fontFamily: type.bodyBold, fontSize: 12, color: colors.accent[700],
+  // The brief's one sanctioned 14px: the weekday caps above the numeral.
+  weekday: {
+    fontFamily: type.bodyBold, fontSize: 14, color: colors.accent[700],
     textTransform: 'uppercase', letterSpacing: 0.6,
   },
-  day: { fontFamily: type.heading, fontSize: 30, lineHeight: 34, color: colors.text },
-  weekday: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
-  body: { flex: 1, minWidth: 0, gap: 3 },
-  clubLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  clubName: { fontFamily: type.bodyBold, fontSize: 12, color: colors.text, flexShrink: 1 },
-  headline: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
-  meta: { fontFamily: type.bodyRegular, fontSize: 14, color: colors.neutral[800] },
-  description: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 },
-  pill: {
-    flexDirection: 'row', alignItems: 'center', gap: 4,
-    borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 3,
-  },
-  pillNeutral: { backgroundColor: 'transparent', paddingHorizontal: 0 },
-  pillGoing: { backgroundColor: colors.accent2[200] },
-  pillHosting: { backgroundColor: colors.accent[200] },
-  pillMuted: { backgroundColor: colors.neutral[300] },
-  pillText: { fontFamily: type.bodyBold, fontSize: 12 },
-  chevron: { width: 18, alignItems: 'center' },
+  day: { fontFamily: type.heading, fontSize: 34, lineHeight: 40, color: colors.text },
+  body: { flex: 1, minWidth: 0, gap: 4 },
+  headline: { fontFamily: type.bodyBold, fontSize: 19, color: colors.text },
+  clubLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  muted: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted, flexShrink: 1 },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 2 },
+  seats: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.text },
+  role: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  dotJade: { backgroundColor: colors.statusDot },
+  dotMuted: { backgroundColor: colors.neutral[500] },
+  roleText: { fontFamily: type.bodySemiBold, fontSize: 16 },
+  roleJade: { color: colors.statusText },
+  roleMuted: { color: colors.textMuted },
+  updated: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700] },
 });

@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '../Text';
 import { ChevronLeftIcon, SettingsIcon, ShareIcon } from '../icons';
-import ClubCover from './ClubCover';
 import SectionButtons from './SectionButtons';
 import { hubSections, shareClubCode, type HubSection } from '../../lib/club-hub';
 import type { Club } from '../../lib/clubs';
@@ -12,15 +11,16 @@ import { colors, layout, radius, type } from '../../lib/theme';
 const COPIED_MS = 2000;
 
 /**
- * The club hub's fixed header (design 1b–1e): cover photo under a 48%
- * `accent2[900]` scrim, or the club's cover colour; back, name and the
- * organizer-only settings gear; the club code with a Share pill; and the
- * five section buttons. Owns the top safe-area inset -- the sections below
- * it (HubSection) deliberately add none.
+ * The group screen's header (design drift fixes §2.3, docs/design/
+ * drift-fixes/club.png): on the page background, not a dark cover. Back,
+ * the group's name in DM Serif Display, a share button (the group code goes
+ * out through the share sheet, so there's no "Group code" line here), and
+ * the settings gear for hosts. Under the name, how many members it has.
+ * Then the Board / Games / Photos / Members tabs with an ink underline.
  */
 export default function ClubHubHeader({
   club,
-  coverUrl,
+  memberCount,
   canManage,
   active,
   onBack,
@@ -28,7 +28,7 @@ export default function ClubHubHeader({
   onSelect,
 }: {
   club: Club;
-  coverUrl: string | null;
+  memberCount: number | null;
   canManage: boolean;
   active: HubSection;
   onBack: () => void;
@@ -59,60 +59,51 @@ export default function ClubHubHeader({
     }, COPIED_MS);
   }
 
+  const subtitle = copied
+    ? 'Invite copied. Paste it into a text.'
+    : memberCount === null
+      ? ''
+      : `${memberCount} ${memberCount === 1 ? 'member' : 'members'}`;
+
   return (
-    <ClubCover
-      coverUrl={coverUrl}
-      coverColor={club.cover_color}
-      style={styles.header}
-      testID="club-hub-header"
-      testIDPrefix="club-hub"
-    >
-      <View style={[styles.column, { paddingTop: insets.top + 8 }]}>
+    <View style={styles.header} testID="club-hub-header">
+      <View style={[styles.column, { paddingTop: insets.top + 16 }]}>
         <View style={styles.topRow}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Back to home"
             onPress={onBack}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.iconPressed]}
+            style={({ pressed }) => [styles.back, pressed && styles.pressed]}
           >
-            <ChevronLeftIcon size={24} color="#fff" />
+            <ChevronLeftIcon size={26} color={colors.text} />
           </Pressable>
-          <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
-            {club.name}
-          </Text>
+          <View style={styles.titleBlock}>
+            <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+              {club.name}
+            </Text>
+            {subtitle ? (
+              <Text style={styles.subtitle} accessibilityLiveRegion="polite" aria-live="polite">
+                {subtitle}
+              </Text>
+            ) : null}
+          </View>
           {canManage ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Group settings"
               onPress={onSettings}
-              style={({ pressed }) => [styles.iconButton, pressed && styles.iconPressed]}
+              style={({ pressed }) => [styles.circle, pressed && styles.circlePressed]}
             >
-              <SettingsIcon size={22} color="#fff" />
+              <SettingsIcon size={22} color={colors.text} />
             </Pressable>
           ) : null}
-        </View>
-        <View style={styles.codeRow} testID="club-hub-code-row">
-          <Text style={styles.code} numberOfLines={1}>{`Group code: ${club.code}`}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Share group code"
+            accessibilityLabel="Invite people to this group"
             onPress={onShare}
-            // A 44pt target with the 32pt pill drawn inside it: hitSlop is
-            // not honoured on react-native-web.
-            style={styles.shareTarget}
+            style={({ pressed }) => [styles.circle, pressed && styles.circlePressed]}
           >
-            {({ pressed }) => (
-              <View style={[styles.share, pressed && styles.sharePressed]}>
-                <ShareIcon size={14} color="#fff" />
-                <Text
-                  style={styles.shareLabel}
-                  accessibilityLiveRegion="polite"
-                  aria-live="polite"
-                >
-                  {copied ? 'Copied' : 'Share'}
-                </Text>
-              </View>
-            )}
+            <ShareIcon size={22} color={colors.text} />
           </Pressable>
         </View>
         <SectionButtons
@@ -121,48 +112,32 @@ export default function ClubHubHeader({
           sections={hubSections(club.advanced_enabled)}
         />
       </View>
-    </ClubCover>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { width: '100%', overflow: 'hidden' },
-  column: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' },
-  topRow: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
-  iconButton: {
+  header: { width: '100%', backgroundColor: colors.bg },
+  column: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center', gap: 22 },
+  topRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 12 },
+  back: {
     width: 44,
     height: 44,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconPressed: { backgroundColor: colors.onCover },
-  name: {
-    flex: 1,
-    minWidth: 0,
-    fontFamily: type.heading,
-    fontSize: 26,
-    lineHeight: 30,
-    color: '#fff',
-  },
-  codeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingLeft: 52,
-    paddingRight: 16,
-  },
-  code: { flexShrink: 1, fontFamily: type.bodySemiBold, fontSize: 14, color: '#fff' },
-  shareTarget: { minHeight: 44, justifyContent: 'center' },
-  share: {
-    height: 32,
-    paddingHorizontal: 10,
+  pressed: { backgroundColor: colors.surface },
+  titleBlock: { flex: 1, minWidth: 0, paddingTop: 2 },
+  name: { fontFamily: type.heading, fontSize: 34, lineHeight: 40, color: colors.text },
+  subtitle: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted, marginTop: 4 },
+  circle: {
+    width: 44,
+    height: 44,
     borderRadius: radius.pill,
-    backgroundColor: colors.onCover,
-    flexDirection: 'row',
+    backgroundColor: colors.surface,
     alignItems: 'center',
-    gap: 5,
+    justifyContent: 'center',
   },
-  sharePressed: { backgroundColor: colors.onCoverPressed },
-  shareLabel: { fontFamily: type.bodyBold, fontSize: 13, color: '#fff' },
+  circlePressed: { backgroundColor: colors.neutral[300] },
 });

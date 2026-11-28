@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -69,8 +69,6 @@ const CLUB = {
   advanced_enabled: false,
 };
 
-const IMAGE = { uri: 'file:///photo.jpg', width: 3000, height: 2000 };
-
 beforeEach(() => {
   vi.clearAllMocks();
   canGoBack.mockReturnValue(true);
@@ -83,7 +81,6 @@ beforeEach(() => {
   setClubCoverColor.mockResolvedValue({ error: null });
   setDefaultGameMode.mockResolvedValue({ error: null });
   setClubAdvanced.mockResolvedValue({ error: null });
-  pickImages.mockResolvedValue([IMAGE]);
 });
 
 describe('access', () => {
@@ -127,115 +124,20 @@ describe('access', () => {
 });
 
 describe('cover', () => {
-  it('previews the cover colour when there is no photo, and offers Upload photo', async () => {
+  // The group header no longer shows a cover, so settings hides the Cover
+  // section (SHOW_COVER = false) -- even when a photo is saved.
+  it('shows no cover photo, colour or swatches', async () => {
+    fetchClub.mockResolvedValue({ ...CLUB, cover_path: 'c1/a.jpg' });
+    getClubCoverUrl.mockResolvedValue('https://example.com/a.jpg');
     render(<ClubSettingsScreen />);
-    expect(await screen.findByTestId('settings-cover-color')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Upload photo' })).toBeTruthy();
+    expect(await screen.findByText('Group code: TEST1')).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Cover' })).toBeNull();
+    expect(screen.queryByTestId('settings-cover-photo')).toBeNull();
+    expect(screen.queryByTestId('settings-cover-color')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Upload photo' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Replace photo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
-  });
-
-  it('previews the photo with Replace and Remove when one is set', async () => {
-    fetchClub.mockResolvedValue({ ...CLUB, cover_path: 'c1/a.jpg' });
-    getClubCoverUrl.mockResolvedValue('https://example.com/a.jpg');
-    render(<ClubSettingsScreen />);
-    expect(await screen.findByTestId('settings-cover-photo')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Replace photo' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Remove photo' })).toBeTruthy();
-  });
-
-  it('uploads the first picked image and reloads the club', async () => {
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload photo' }));
-    await waitFor(() => expect(uploadClubCover).toHaveBeenCalledWith('c1', IMAGE));
-    expect(pickImages).toHaveBeenCalledWith('library', 0);
-    await waitFor(() => expect(fetchClub).toHaveBeenCalledTimes(2));
-  });
-
-  it('does nothing when the picker is cancelled', async () => {
-    pickImages.mockResolvedValue(null);
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload photo' }));
-    await waitFor(() => expect(pickImages).toHaveBeenCalled());
-    expect(uploadClubCover).not.toHaveBeenCalled();
-  });
-
-  it('shows an upload failure inline', async () => {
-    uploadClubCover.mockResolvedValue({ error: 'Something went wrong.' });
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload photo' }));
-    expect(await screen.findByText('Something went wrong.')).toBeTruthy();
-  });
-
-  it('disables the cover buttons while an upload is in flight', async () => {
-    uploadClubCover.mockReturnValue(new Promise(() => {}));
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Upload photo' }));
-    await waitFor(() => expect(uploadClubCover).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Upload photo' }));
-    await Promise.resolve();
-    expect(pickImages).toHaveBeenCalledTimes(1);
-    expect(screen.getByText('Uploading…')).toBeTruthy();
-  });
-
-  it('removes the photo', async () => {
-    fetchClub.mockResolvedValue({ ...CLUB, cover_path: 'c1/a.jpg' });
-    getClubCoverUrl.mockResolvedValue('https://example.com/a.jpg');
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove photo' }));
-    await waitFor(() => expect(removeClubCover).toHaveBeenCalledWith('c1'));
-  });
-
-  it('rings the selected swatch and saves a tapped colour', async () => {
-    render(<ClubSettingsScreen />);
-    const green = await screen.findByRole('radio', { name: 'Deep jade' });
-    expect(green.getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('radio', { name: 'Clay' }).getAttribute('aria-checked')).toBe('false');
-    fetchClub.mockResolvedValue({ ...CLUB, cover_color: 'accent_700' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Clay' }));
-    await waitFor(() => expect(setClubCoverColor).toHaveBeenCalledWith('c1', 'accent_700'));
-    await waitFor(() =>
-      expect(screen.getByRole('radio', { name: 'Clay' }).getAttribute('aria-checked')).toBe('true'),
-    );
-  });
-
-  it('shows a colour failure inline', async () => {
-    setClubCoverColor.mockResolvedValue({ error: 'Something went wrong.' });
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('radio', { name: 'Jade' }));
-    expect(await screen.findByText('Something went wrong.')).toBeTruthy();
-  });
-});
-
-describe('refresh after a change', () => {
-  it('says so inline when the change saved but the refetch failed', async () => {
-    render(<ClubSettingsScreen />);
-    const olive = await screen.findByRole('radio', { name: 'Jade' });
-    fetchClub.mockResolvedValueOnce(null);
-    fireEvent.click(olive);
-    await waitFor(() => expect(setClubCoverColor).toHaveBeenCalledWith('c1', 'accent2_700'));
-    expect(
-      await screen.findByText('Saved, but the preview could not be refreshed.'),
-    ).toBeTruthy();
-    // The screen itself stays up -- no failure state.
-    expect(screen.getByText('Group settings')).toBeTruthy();
-  });
-
-  it('a code save does not revert a cover refetch that landed while it was saving', async () => {
-    let resolveCode: (v: { code: string; error: null }) => void = () => {};
-    setClubCode.mockReturnValueOnce(new Promise((r) => (resolveCode = r)));
-    render(<ClubSettingsScreen />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Change group code' }));
-    fireEvent.change(screen.getByLabelText('New group code'), { target: { value: 'NEWCODE' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save code' }));
-    // A colour change completes (and refetches) while the code save is pending.
-    fetchClub.mockResolvedValue({ ...CLUB, cover_color: 'accent_700' });
-    fireEvent.click(screen.getByRole('radio', { name: 'Clay' }));
-    await waitFor(() =>
-      expect(screen.getByRole('radio', { name: 'Clay' }).getAttribute('aria-checked')).toBe('true'),
-    );
-    await act(async () => resolveCode({ code: 'NEWCODE', error: null }));
-    expect(await screen.findByText('Group code: NEWCODE')).toBeTruthy();
-    expect(screen.getByRole('radio', { name: 'Clay' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.queryAllByRole('radio')).toHaveLength(0);
   });
 });
 

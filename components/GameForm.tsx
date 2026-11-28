@@ -290,7 +290,7 @@ export function TablesCard({
           <View style={[styles.segmented, styles.segmentedOnBg, styles.levels]}>
             {TIER_OPTIONS.map((option) => {
               const selected = option.value === table.tier;
-              const color = selected ? '#fff' : colors.text;
+              const color = selected ? colors.selectedText : colors.text;
               return (
                 <Pressable
                   key={option.value}
@@ -482,7 +482,7 @@ export function ActionBar({
         ]}
       >
         {busy ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color={colors.onPrimary} />
         ) : (
           <Text style={[styles.primaryText, disabled && styles.primaryTextDisabled]}>
             {primaryLabel}
@@ -614,8 +614,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   smallChipText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
-  selected: { backgroundColor: colors.accent[700] },
-  selectedText: { color: '#fff' },
+  selected: { backgroundColor: colors.selectedFill, ...shadow.sm },
+  selectedText: { color: colors.selectedText },
   segmented: {
     flexDirection: 'row',
     gap: 4,
@@ -716,7 +716,7 @@ const styles = StyleSheet.create({
   // accent[600]: 3:1 non-text contrast for the state (lib/theme.test.ts).
   trackOn: { backgroundColor: colors.accent[600], justifyContent: 'flex-end' },
   trackOff: { backgroundColor: colors.neutral[400], justifyContent: 'flex-start' },
-  knob: { width: 24, height: 24, borderRadius: radius.pill, backgroundColor: '#fff', ...shadow.sm },
+  knob: { width: 24, height: 24, borderRadius: radius.pill, backgroundColor: colors.neutral[100], ...shadow.sm },
   ghost: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: radius.pill },
   ghostPressed: { backgroundColor: colors.surface },
   ghostText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
@@ -744,13 +744,13 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 50,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  primaryButtonPressed: { backgroundColor: colors.accent[800] },
+  primaryButtonPressed: { backgroundColor: colors.primaryPressed },
   primaryButtonDisabled: { backgroundColor: colors.accent[300] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: '#fff' },
+  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   primaryTextDisabled: { color: colors.accent[100] },
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   scrim: {
@@ -792,7 +792,7 @@ const styles = StyleSheet.create({
     height: 50,
     marginTop: 4,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -342,8 +342,27 @@ describe('avatar initials clear AA on their tint', () => {
 // These pin the token pairs; components/__tests__/Button.test.tsx pins that
 // Button actually renders them.
 describe('button text/fill pairs clear AA', () => {
-  it('primary: colors.bg label on the accent[700] fill', () => {
-    expect(contrast(colors.bg, colors.accent[700])).toBeGreaterThanOrEqual(AA);
+  // Design drift fixes: the primary fill moved to accent-500 with an ink
+  // label (cream on accent-500 is only 2.75:1).
+  it('primary: onPrimary (ink) label on the primary (accent-500) fill', () => {
+    expect(colors.primary).toBe(colors.accent[500]);
+    expect(contrast(colors.onPrimary, colors.primary)).toBeGreaterThanOrEqual(AA);
+    expect(contrast(colors.bg, colors.primary)).toBeLessThan(3);
+  });
+
+  it('selected chips: ink on neutral-100', () => {
+    expect(contrast(colors.selectedText, colors.selectedFill)).toBeGreaterThanOrEqual(AA);
+  });
+
+  it('role labels: statusText on bg and on cards', () => {
+    expect(contrast(colors.statusText, colors.bg)).toBeGreaterThanOrEqual(AA);
+    expect(contrast(colors.statusText, colors.neutral[100])).toBeGreaterThanOrEqual(AA);
+  });
+
+  it('onDark is cream, not white, and reads on accent-700 and the jade avatar', () => {
+    expect(colors.onDark).toBe(colors.bg);
+    expect(contrast(colors.onDark, colors.accent[700])).toBeGreaterThanOrEqual(AA);
+    expect(contrast(colors.onDark, colors.accent2[700])).toBeGreaterThanOrEqual(AA);
   });
 
   it('ghost: accent[700] label on bg and on surface', () => {

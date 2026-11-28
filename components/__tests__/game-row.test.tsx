@@ -12,51 +12,67 @@ const GAME: MyGame = {
 };
 
 describe('statusTag', () => {
-  it('shows the table for a seated player', () => {
+  it('shows Going, with the table when seated', () => {
+    expect(statusTag(GAME)).toEqual({ label: 'Going', tone: 'jade' });
     expect(statusTag({ ...GAME, seatingMode: 'assigned_tables', tableLabel: 'Table 2' }))
-      .toEqual({ label: 'Table 2', tone: 'going' });
+      .toEqual({ label: 'Going · Table 2', tone: 'jade' });
   });
-  it('shows Open seating for open seating', () => {
-    expect(statusTag(GAME)).toEqual({ label: 'Open seating', tone: 'going' });
-  });
-  it("shows You're going for an unassigned table seat", () => {
-    expect(statusTag({ ...GAME, seatingMode: 'assigned_tables' }))
-      .toEqual({ label: "You're going", tone: 'going' });
-  });
-  it('shows the waitlist position', () => {
-    expect(statusTag({ ...GAME, myStatus: 'waitlisted', waitlistPosition: 2 }))
-      .toEqual({ label: 'Waitlist #2', tone: 'neutral' });
-    expect(statusTag({ ...GAME, myStatus: 'waitlisted' }))
-      .toEqual({ label: 'Waitlist', tone: 'neutral' });
-  });
-  it("shows You're hosting and Not going", () => {
+  it('shows Hosting in jade', () => {
     expect(statusTag({ ...GAME, myStatus: 'hosting' }))
-      .toEqual({ label: "You're hosting", tone: 'hosting' });
-    expect(statusTag({ ...GAME, myStatus: 'not' }))
-      .toEqual({ label: 'Not going', tone: 'neutral' });
+      .toEqual({ label: 'Hosting', tone: 'jade' });
   });
-  it('shows Invited in the accent pill, like hosting', () => {
+  it('shows the waitlist position, muted', () => {
+    expect(statusTag({ ...GAME, myStatus: 'waitlisted', waitlistPosition: 2 }))
+      .toEqual({ label: 'Waitlist #2', tone: 'muted' });
+    expect(statusTag({ ...GAME, myStatus: 'waitlisted' }))
+      .toEqual({ label: 'Waitlist', tone: 'muted' });
+  });
+  it('shows Invited, Maybe and Not going, muted', () => {
     expect(statusTag({ ...GAME, myStatus: 'invited' }))
-      .toEqual({ label: 'Invited', tone: 'hosting' });
+      .toEqual({ label: 'Invited', tone: 'muted' });
+    expect(statusTag({ ...GAME, myStatus: 'maybe' }))
+      .toEqual({ label: 'Maybe', tone: 'muted' });
+    expect(statusTag({ ...GAME, myStatus: 'not' }))
+      .toEqual({ label: 'Not going', tone: 'muted' });
   });
 });
 
 describe('seatsLabel', () => {
-  it('shows taken/capacity, or a count when uncapped', () => {
-    expect(seatsLabel(GAME)).toBe('14/24');
+  it('shows "n of m seats", or a count when uncapped', () => {
+    expect(seatsLabel(GAME)).toBe('14 of 24 seats');
     expect(seatsLabel({ ...GAME, capacity: null })).toBe('14 going');
   });
 });
 
 describe('GameRow', () => {
-  it('renders the fallback headline, time · venue, club line and date column', () => {
+  it('renders the fallback headline, time · venue, club line and weekday over day', () => {
     render(<GameRow game={GAME} showClub onPress={() => {}} />);
     expect(screen.getByText('Open play')).toBeTruthy();
     expect(screen.getByText('11:30 am · Sample Venue')).toBeTruthy();
     expect(screen.getByText('Test Club')).toBeTruthy();
-    expect(screen.getByText('SEP')).toBeTruthy();
-    expect(screen.getByText('29')).toBeTruthy();
-    expect(screen.getByText('Tue')).toBeTruthy();
+    const weekday = screen.getByText('Tue');
+    expect(getComputedStyle(weekday).textTransform).toBe('uppercase');
+    const day = screen.getByText('29');
+    expect(weekday.nextElementSibling).toBe(day);
+    // No month line in the date column.
+    expect(screen.queryByText('SEP')).toBeNull();
+  });
+
+  it('shows the seat count and the role label in the meta row', () => {
+    render(<GameRow game={GAME} onPress={() => {}} />);
+    expect(screen.getByText('14 of 24 seats')).toBeTruthy();
+    const role = screen.getByText('Going');
+    expect(getComputedStyle(role).color).toBe(hexToRgb(colors.statusText));
+  });
+
+  it('sets a muted role label in the muted colour', () => {
+    render(<GameRow game={{ ...GAME, myStatus: 'maybe' }} onPress={() => {}} />);
+    expect(getComputedStyle(screen.getByText('Maybe')).color).toBe(hexToRgb(colors.textMuted));
+  });
+
+  it('shows the description when given', () => {
+    render(<GameRow game={GAME} description="Bring a card" onPress={() => {}} />);
+    expect(screen.getByText('Bring a card')).toBeTruthy();
   });
 
   it('hides the club line unless asked', () => {
@@ -71,19 +87,17 @@ describe('GameRow', () => {
     expect(onPress).toHaveBeenCalledWith(GAME);
   });
 
-  it('shows an Updated pill after the other tags when the game changed', () => {
+  it('shows Updated as plain text after the role label when the game changed', () => {
     render(<GameRow game={{ ...GAME, updated: true }} onPress={() => {}} />);
     const label = screen.getByText('Updated');
-    expect(getComputedStyle(label).color).toBe(hexToRgb(colors.accent[800]));
-    expect(getComputedStyle(label.parentElement!).backgroundColor)
-      .toBe(hexToRgb(colors.accent[200]));
-    // After the seats pill and the status tag.
-    const tags = label.parentElement!.parentElement!;
-    expect(tags.lastElementChild).toBe(label.parentElement);
-    expect(tags.textContent).toBe('14/24Open seatingUpdated');
+    expect(getComputedStyle(label).color).toBe(hexToRgb(colors.accent[700]));
+    // Plain text in the meta row, not wrapped in a pill.
+    const meta = label.parentElement!;
+    expect(meta.lastElementChild).toBe(label);
+    expect(meta.textContent).toBe('14 of 24 seatsGoingUpdated');
   });
 
-  it('hides the Updated pill when the game has not changed', () => {
+  it('hides Updated when the game has not changed', () => {
     render(<GameRow game={GAME} onPress={() => {}} />);
     expect(screen.queryByText('Updated')).toBeNull();
   });

@@ -394,7 +394,7 @@ function SheetButton({
       ]}
     >
       {busy && !secondary ? (
-        <ActivityIndicator size="small" color="#fff" />
+        <ActivityIndicator size="small" color={colors.onPrimary} />
       ) : null}
       <Text style={secondary ? styles.secondaryText : styles.primaryText}>
         {children}
@@ -451,9 +451,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     backgroundColor: colors.surface,
   },
-  personOn: { backgroundColor: colors.accent[700] },
+  personOn: { backgroundColor: colors.selectedFill, ...shadow.sm },
   personText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
-  personTextOn: { fontFamily: type.bodyBold, fontSize: 15, color: "#fff" },
+  personTextOn: { fontFamily: type.bodyBold, fontSize: 15, color: colors.selectedText },
   placement: { fontFamily: type.bodyRegular, fontSize: 15, color: colors.text },
   helper: {
     fontFamily: type.bodyRegular,
@@ -480,7 +480,7 @@ const styles = StyleSheet.create({
   primary: {
     height: 52,
     borderRadius: radius.pill,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -488,7 +488,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryDisabled: { backgroundColor: colors.neutral[400] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: "#fff" },
+  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   secondary: {
     height: 52,
     borderRadius: radius.pill,

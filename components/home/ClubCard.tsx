@@ -53,5 +53,5 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.85 },
   body: { flex: 1, minWidth: 0, gap: 2 },
   name: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
-  sub: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  sub: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.neutral[700] },
 });

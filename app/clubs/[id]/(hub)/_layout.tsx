@@ -16,21 +16,21 @@ import { Text } from '../../../../components/Text';
 import { ChevronLeftIcon } from '../../../../components/icons';
 import ClubHubHeader from '../../../../components/hub/ClubHubHeader';
 import { ClubHubContext, type ClubHubValue } from '../../../../components/hub/ClubHubContext';
-import { getClubCoverUrl } from '../../../../lib/club-cover';
-import { COVER_COLORS, HUB_SECTIONS, type HubSection } from '../../../../lib/club-hub';
-import { canInvite, fetchClub, fetchMyRoles, type Club, type ClubRole } from '../../../../lib/clubs';
+import { HUB_SECTIONS, type HubSection } from '../../../../lib/club-hub';
+import { canInvite, fetchClub, fetchMemberCount, fetchMyRoles, type Club, type ClubRole } from '../../../../lib/clubs';
 import { useSession } from '../../../../lib/session';
 import { colors, type } from '../../../../lib/theme';
 
 /**
- * The header's drawn height below the safe-area inset: 8 top padding, the
- * 44pt name row, the 32pt code row, and the section-button row (14 + 60 +
- * 12). The loading skeleton uses it so the section area doesn't jump when
- * the real header arrives.
+ * The header's drawn height below the safe-area inset (components/hub/
+ * ClubHubHeader.tsx): 16 top padding, the name (40) and member line (4 + 22),
+ * the 22 gap, and the tab row (10 + 24 icon + 4 + 22 label + 6 + 3
+ * underline). The loading skeleton uses it so the section area doesn't
+ * jump when the real header arrives.
  */
-const HEADER_HEIGHT = 8 + 44 + 32 + 14 + 60 + 12;
+const HEADER_HEIGHT = 16 + 40 + 26 + 22 + 69;
 
-type Loaded = { club: Club; role: ClubRole | null; coverUrl: string | null };
+type Loaded = { club: Club; role: ClubRole | null; memberCount: number | null };
 type State = { status: 'loading' } | { status: 'failed' } | ({ status: 'ready' } & Loaded);
 
 /** The last route segment, e.g. `games` in `clubs/[id]/(hub)/games`. */
@@ -61,16 +61,18 @@ export default function ClubHubLayout() {
   const fetchAll = useCallback(async (background: boolean): Promise<void> => {
     if (!id || !userId) return;
     const seq = ++loadSeq.current;
-    const [club, roles] = await Promise.all([fetchClub(id), fetchMyRoles(userId)]);
+    const [club, roles, memberCount] = await Promise.all([
+      fetchClub(id),
+      fetchMyRoles(userId),
+      fetchMemberCount(id),
+    ]);
     if (seq !== loadSeq.current) return;
     if (!club || !roles) {
       if (!background) setState({ status: 'failed' });
       return;
     }
-    const coverUrl = club.cover_path ? await getClubCoverUrl(club.cover_path) : null;
-    if (seq !== loadSeq.current) return;
     const role = roles.find((r) => r.club_id === id)?.role ?? null;
-    setState({ status: 'ready', club, role, coverUrl });
+    setState({ status: 'ready', club, role, memberCount });
   }, [id, userId]);
 
   const load = useCallback(() => fetchAll(false), [fetchAll]);
@@ -141,7 +143,7 @@ export default function ClubHubLayout() {
           testID="club-hub-header-skeleton"
           style={[
             styles.skeleton,
-            { height: insets.top + HEADER_HEIGHT, paddingTop: insets.top + 8 },
+            { height: insets.top + HEADER_HEIGHT, paddingTop: insets.top + 16 },
           ]}
         >
           <Pressable
@@ -150,7 +152,7 @@ export default function ClubHubLayout() {
             onPress={() => router.replace('/home')}
             style={styles.skeletonBack}
           >
-            <ChevronLeftIcon size={24} color="#fff" />
+            <ChevronLeftIcon size={24} color={colors.text} />
           </Pressable>
         </View>
       </View>
@@ -162,7 +164,7 @@ export default function ClubHubLayout() {
       <View style={styles.fill}>
         <ClubHubHeader
           club={context.club}
-          coverUrl={state.status === 'ready' ? state.coverUrl : null}
+          memberCount={state.status === 'ready' ? state.memberCount : null}
           canManage={context.role ? canInvite(context.role) : false}
           active={active}
           onBack={() => router.replace('/home')}
@@ -177,7 +179,8 @@ export default function ClubHubLayout() {
 
 const styles = StyleSheet.create({
   fill: { flex: 1, backgroundColor: colors.bg },
-  skeleton: { backgroundColor: COVER_COLORS[0].value, paddingHorizontal: 8 },
+  // The header sits on bg now (design drift fixes §2.3), so its skeleton does too.
+  skeleton: { backgroundColor: colors.bg, paddingHorizontal: 8 },
   // Same 44pt back target, in the same spot, as ClubHubHeader's.
   skeletonBack: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   failed: { padding: 16, gap: 16, alignItems: 'flex-start' },
