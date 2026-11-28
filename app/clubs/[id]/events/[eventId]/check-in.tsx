@@ -799,6 +799,9 @@ export default function CheckInScreen() {
   // The Unpaid chip is only offered when the game charges: on a free game
   // everyone would be "unpaid". The $ toggle itself stays on every row
   // regardless (finding #4 -- see `renderPerson`).
+  // The counts stay (docs/design/RULES.md §4 keeps actionable counts): at
+  // the door, how many are left to check and how many haven't paid is what
+  // the host acts on.
   const chips: { key: Filter; label: string; count: number }[] = [
     { key: 'all', label: 'All', count: rows.length },
     { key: 'toCheck', label: 'To check', count: toCheckCount },
@@ -1149,12 +1152,12 @@ export default function CheckInScreen() {
           {sub || r.booking_status === null || groupSize > 1 ? (
             <View style={styles.subRow}>
               {sub ? <Text style={[styles.sub, sub.style]}>{sub.text}</Text> : null}
-              {r.booking_status === null ? <Text style={styles.tag}>Walk-in</Text> : null}
+              {r.booking_status === null ? <RowLabel>Walk-in</RowLabel> : null}
               {/* Who arrived together. Kept because an organizer placing
                   people on the day has to seat a pair or a foursome at the
                   same table -- the booking group is the only record of that
                   on an open-seating night. */}
-              {groupSize > 1 ? <Text style={styles.tag}>{`Group of ${groupSize}`}</Text> : null}
+              {groupSize > 1 ? <RowLabel>{`Group of ${groupSize}`}</RowLabel> : null}
             </View>
           ) : null}
         </View>
@@ -1318,6 +1321,7 @@ export default function CheckInScreen() {
         style={styles.chipsScroller}
         contentContainerStyle={styles.chips}
       >
+        <View style={styles.chipTrack}>
         {chips.map((chip) => {
           const on = filter === chip.key;
           return (
@@ -1329,11 +1333,11 @@ export default function CheckInScreen() {
               aria-pressed={on}
               style={[styles.chip, on && styles.chipOn]}
             >
-              <Text style={[styles.chipText, on && styles.chipTextOn]}>{chip.label}</Text>
-              <Text style={[styles.chipCount, on && styles.chipTextOn]}>{chip.count}</Text>
+              <Text style={[styles.chipText, on && styles.chipTextOn]}>{`${chip.label} ${chip.count}`}</Text>
             </Pressable>
           );
         })}
+        </View>
       </ScrollView>
     </View>
   );
@@ -1358,7 +1362,7 @@ export default function CheckInScreen() {
           <View style={styles.groupHeader}>
             <Text style={styles.groupTitle}>{g.title}</Text>
             <Text style={styles.groupMeta}>
-              {g.all.filter((r) => r.state === 'arrived').length}/{g.all.length} here
+              {`${g.all.filter((r) => r.state === 'arrived').length} of ${g.all.length} here`}
             </Text>
           </View>
           <View style={styles.card}>{g.shown.map(renderPerson)}</View>
@@ -1451,6 +1455,17 @@ export default function CheckInScreen() {
   );
 }
 
+/** "Walk-in" / "Group of 2" on a person's row: a plain muted label, an 8px
+ *  dot and the word (docs/design/RULES.md §4), not a chip. */
+function RowLabel({ children }: { children: string }) {
+  return (
+    <View style={styles.rowLabel}>
+      <View aria-hidden style={styles.rowLabelDot} />
+      <Text style={styles.rowLabelText}>{children}</Text>
+    </View>
+  );
+}
+
 function LegendItem({ color, text }: { color: string; text: string }) {
   return (
     <View style={styles.legendItem}>
@@ -1465,21 +1480,21 @@ const styles = StyleSheet.create({
   // The header at the top, the spinner centred in what is left below it.
   loadingScreen: { flex: 1 },
   loadingBody: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  eventTitle: { fontFamily: type.bodyBold, fontSize: 15, lineHeight: 18, color: colors.text },
-  eventContext: { fontFamily: type.bodyRegular, fontSize: 12, lineHeight: 15, color: colors.neutral[700] },
+  eventTitle: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.text },
+  eventContext: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 20, color: colors.textMuted },
   // Screen's `stickyHeaderIndices` mode passes children straight through to
   // the ScrollView unwrapped (see components/Screen.tsx), so each top-level
   // piece carries the content column's width cap itself.
   top: { width: '100%', maxWidth: layout.contentMaxWidth, alignSelf: 'center' },
   summaryBlock: { paddingTop: 8, paddingHorizontal: 20, paddingBottom: 14, gap: 12 },
-  countRow: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  countRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: 8, rowGap: 2 },
   count: { fontFamily: type.heading, fontSize: 28, lineHeight: 30, color: colors.text },
-  countLabel: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
+  countLabel: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.text },
   countDetail: {
     marginLeft: 'auto',
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    color: colors.neutral[700],
+    fontSize: 16,
+    color: colors.textMuted,
   },
   bar: {
     flexDirection: 'row',
@@ -1494,11 +1509,11 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 8, height: 8, borderRadius: radius.pill },
-  legendText: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[800] },
+  legendText: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 20, color: colors.neutral[800] },
   help: {
     fontFamily: type.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.textLabel,
   },
   pinned: {
@@ -1533,19 +1548,28 @@ const styles = StyleSheet.create({
   // Bleeds to the column's edges so chips scroll off-screen rather than
   // being clipped at the page padding.
   chipsScroller: { marginHorizontal: -20 },
-  chips: { gap: 6, paddingHorizontal: 20 },
-  chip: {
-    height: 36,
-    paddingHorizontal: 12,
+  chips: { paddingHorizontal: 20 },
+  // The filter is a chip control (docs/design/RULES.md §3): the chips sit
+  // flat in one surface track and the selected one is the raised
+  // selectedFill pill -- separate surface chips on bg would leave the
+  // neutral-100 selected one nearly invisible against the ground.
+  chipTrack: {
+    flexDirection: 'row',
+    gap: 2,
+    padding: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
+  },
+  chip: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: radius.pill,
+    backgroundColor: 'transparent',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
   },
   chipOn: { backgroundColor: colors.selectedFill, ...shadow.sm },
-  chipText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
-  chipCount: { fontFamily: type.bodyBold, fontSize: 12, color: colors.text, opacity: 0.75 },
+  chipText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.text },
   chipTextOn: { color: colors.selectedText },
   list: {
     width: '100%',
@@ -1563,11 +1587,11 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent2[200],
     alignSelf: 'flex-start',
   },
-  undoText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.accent2[800] },
+  undoText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent2[800] },
   group: { gap: 8 },
   groupHeader: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 6 },
   groupTitle: { fontFamily: type.heading, fontSize: 18, color: colors.text },
-  groupMeta: { marginLeft: 'auto', fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  groupMeta: { marginLeft: 'auto', fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted },
   card: { backgroundColor: colors.surface, borderRadius: 20 },
   personRow: {
     flexDirection: 'row',
@@ -1587,7 +1611,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     flexShrink: 0,
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 14 },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
   hereBadge: {
     position: 'absolute',
     right: -3,
@@ -1603,29 +1627,27 @@ const styles = StyleSheet.create({
   },
   faded: { opacity: 0.4 },
   person: { flex: 1, minWidth: 0, gap: 1 },
-  name: { fontFamily: type.bodySemiBold, fontSize: 15, lineHeight: 19, color: colors.text, flexShrink: 1 },
+  name: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text, flexShrink: 1 },
   nameNo: { color: colors.neutral[600] },
-  subRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  sub: { fontFamily: type.bodyBold, fontSize: 12, lineHeight: 15 },
+  subRow: { flexDirection: 'row', alignItems: 'center', columnGap: 10, rowGap: 0, flexWrap: 'wrap' },
+  sub: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20 },
   subPaid: { color: colors.accent2[700] },
   subOwed: { color: colors.accent[700] },
   subNo: { color: colors.neutral[600] },
-  tag: {
-    fontFamily: type.bodyBold,
-    fontSize: 11,
-    color: colors.accent2[800],
-    backgroundColor: colors.accent2[200],
-    paddingHorizontal: 7,
-    paddingVertical: 1,
-    borderRadius: radius.pill,
-    overflow: 'hidden',
+  rowLabel: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  rowLabelDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.neutral[500] },
+  rowLabelText: {
+    fontFamily: type.bodySemiBold,
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
   empty: {
     paddingVertical: 32,
     textAlign: 'center',
     fontFamily: type.bodyRegular,
-    fontSize: 15,
-    color: colors.neutral[700],
+    fontSize: 16,
+    color: colors.textMuted,
   },
   footer: {
     paddingTop: 12,
@@ -1635,7 +1657,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   walkInButton: {
-    height: 50,
+    minHeight: 56,
     borderRadius: radius.pill,
     backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
@@ -1644,7 +1666,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   walkInButtonPressed: { backgroundColor: colors.primaryPressed },
-  walkInText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
+  walkInText: { fontFamily: type.bodyBold, fontSize: type.size.bodyLarge, color: colors.onPrimary },
   // The walk-in picker: SeatSheet's bottom-sheet shell.
   sheetRoot: { flex: 1, justifyContent: 'flex-end' },
   scrim: {
@@ -1677,7 +1699,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.neutral[400],
     marginBottom: 6,
   },
-  sheetTitle: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
+  sheetTitle: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.text },
   sheetList: { flexGrow: 0 },
   candidateRow: {
     flexDirection: 'row',
@@ -1689,5 +1711,5 @@ const styles = StyleSheet.create({
   },
   candidatePressed: { backgroundColor: colors.surface },
   cancel: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  cancelText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.neutral[700] },
+  cancelText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.neutral[700] },
 });

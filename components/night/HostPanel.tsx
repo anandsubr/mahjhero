@@ -14,7 +14,7 @@ import {
   type HostRsvp,
   type StoredRsvpStatus,
 } from '../../lib/mahj-nights';
-import { colors, type } from '../../lib/theme';
+import { colors, shadow, type } from '../../lib/theme';
 
 const GROUPS: { status: StoredRsvpStatus; label: string }[] = [
   { status: 'going', label: 'Going' },
@@ -65,7 +65,9 @@ export default function HostPanel({
 
   async function onShare() {
     const result = await shareEventLink(page.title, token);
-    setShareNote(result === 'copied' ? 'Link copied. Paste it into a text.' : result === 'failed' ? null : null);
+    setShareNote(
+      result === 'copied' ? 'Link copied. Paste it into a text.' : result === 'failed' ? 'Could not share. Try Copy link.' : null,
+    );
   }
   async function onCopy() {
     const ok = await copyEventLink(token);
@@ -199,30 +201,36 @@ const styles = StyleSheet.create({
   wrap: { gap: 14 },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 10 },
   heading: { fontFamily: type.heading, fontSize: 22, color: colors.text },
-  body: { fontFamily: type.bodyRegular, fontSize: 14, lineHeight: 20, color: colors.neutral[700] },
+  body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   group: { gap: 6, paddingTop: 4 },
-  groupLabel: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
+  groupLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   person: { gap: 1 },
-  personName: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
-  personEmail: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
-  personTags: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.accent2[700] },
-  warning: { fontFamily: type.bodyBold, fontSize: 14, lineHeight: 20, color: colors.accent[700] },
+  personName: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.text },
+  personEmail: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
+    // Plain muted labels, not chips (docs/design/RULES.md §4): jade is kept
+  // for the viewer's own commitment.
+  personTags: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.textMuted },
+  warning: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
   tableBlock: { gap: 6, paddingTop: 6 },
   tableHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  tableName: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  tableName: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   seatRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   seat: {
-    minHeight: 36,
+    minHeight: 40,
     paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 999,
-    backgroundColor: colors.bg,
+    // Outlined at rest; the picked guest is the raised selectedFill pill
+    // (docs/design/RULES.md §3).
+    borderWidth: 1,
+    borderColor: colors.divider,
     justifyContent: 'center',
   },
-  seatSelected: { backgroundColor: colors.accent2[600] },
-  seatText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
-  seatTextSelected: { color: colors.neutral[100] },
-  tag: { fontFamily: type.bodyBold, fontSize: 12, color: colors.accent2[700] },
+  seatSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
+  seatText: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
+  seatTextSelected: { color: colors.selectedText },
+  tag: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.textMuted },
 });
 
 /**

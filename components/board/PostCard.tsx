@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
-import Tag from '../Tag';
+import { StatusLabel } from '../Tag';
 import AttachmentGrid from '../messages/AttachmentGrid';
 import HeartPill from './HeartPill';
 import CommentsPeek from './CommentsPeek';
@@ -63,12 +63,9 @@ export default function PostCard({ post, attachmentUrls, onOpen, onToggleHeart, 
             <Text style={styles.name} numberOfLines={1}>
               {post.authorName}
             </Text>
-            {showHost ? <Tag size="small">Host</Tag> : null}
-            {post.isAnnouncement ? (
-              <Tag size="small" variant="accent2">
-                Announcement
-              </Tag>
-            ) : null}
+            {/* Plain labels, not chips (docs/design/RULES.md §4). */}
+            {showHost ? <StatusLabel>Host</StatusLabel> : null}
+            {post.isAnnouncement ? <StatusLabel>Announcement</StatusLabel> : null}
           </View>
           <View style={styles.timeRow}>
             <Text style={styles.time}>{postTimeLabel(post.createdAt)}</Text>
@@ -139,10 +136,10 @@ const styles = StyleSheet.create({
   headerText: { flex: 1, minWidth: 0 },
   moreButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', marginRight: -10 },
   moreButtonPressed: { backgroundColor: colors.surface },
-  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  name: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700], flexShrink: 1 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 10, rowGap: 2 },
+  name: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.accent[700], flexShrink: 1 },
   timeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  time: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  time: { fontFamily: type.bodyRegular, fontSize: type.size.helper, lineHeight: 20, color: colors.textMuted },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.accent[600] },
   body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 24, color: colors.text },
   more: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },

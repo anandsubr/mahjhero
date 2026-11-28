@@ -1,70 +1,6 @@
 {
-  "app/alerts.tsx": {
-    "accentFill": 1
-  },
-  "app/blocked.tsx": {
-    "small": 1
-  },
-  "app/clubs/[id]/(hub)/photos.tsx": {
-    "small": 3
-  },
-  "app/clubs/[id]/events/[eventId]/check-in.tsx": {
-    "small": 17
-  },
-  "app/clubs/[id]/events/[eventId]/edit.tsx": {
-    "small": 3
-  },
-  "app/clubs/[id]/events/[eventId]/index.tsx": {
-    "small": 8
-  },
-  "app/clubs/[id]/events/new.tsx": {
-    "small": 1
-  },
-  "app/clubs/[id]/settings.tsx": {
-    "small": 1
-  },
-  "app/clubs/new.tsx": {
-    "small": 2
-  },
-  "app/e/[token].tsx": {
-    "small": 7
-  },
-  "app/friends.tsx": {
-    "small": 10
-  },
-  "app/nights/new.tsx": {
-    "small": 2
-  },
-  "app/notifications.tsx": {
-    "small": 1
-  },
-  "app/profile.tsx": {
-    "small": 10
-  },
-  "components/BringSomeoneSheet.tsx": {
-    "small": 8
-  },
-  "components/ClubBoard.tsx": {
-    "small": 2
-  },
-  "components/ClubLeaderboard.tsx": {
-    "accentFill": 1,
-    "small": 5
-  },
-  "components/CompactHeader.tsx": {
-    "small": 1
-  },
-  "components/DateField.tsx": {
-    "small": 1
-  },
-  "components/DateField.web.tsx": {
-    "small": 1
-  },
   "components/ErrorBanner.tsx": {
     "accentFill": 1
-  },
-  "components/GameForm.tsx": {
-    "small": 13
   },
   "components/GameRow.tsx": {
     "small": 1
@@ -76,53 +12,11 @@
     "accentFill": 1,
     "small": 1
   },
-  "components/RoundLog.tsx": {
-    "small": 6
-  },
-  "components/RoundTimer.tsx": {
-    "small": 4
-  },
-  "components/SeatGrid.tsx": {
-    "small": 4
-  },
-  "components/SeatSheet.tsx": {
-    "small": 3
-  },
-  "components/TableCard.tsx": {
-    "small": 2
-  },
-  "components/Tag.tsx": {
-    "small": 1
-  },
   "components/ThreadAvatar.tsx": {
     "accentFill": 1
   },
-  "components/TimeField.tsx": {
-    "small": 2
-  },
-  "components/TimeField.web.tsx": {
-    "small": 2
-  },
   "components/UnreadBadge.tsx": {
     "accentFill": 1
-  },
-  "components/VenuePicker.tsx": {
-    "small": 3
-  },
-  "components/board/CommentsPeek.tsx": {
-    "small": 4
-  },
-  "components/board/PostCard.tsx": {
-    "small": 1
-  },
-  "components/hub/MemberRow.tsx": {
-    "small": 1
-  },
-  "components/media/FileRow.tsx": {
-    "small": 4
-  },
-  "components/media/MediaViewer.tsx": {
-    "small": 3
   },
   "components/messages/ConversationMessages.tsx": {
     "small": 1
@@ -130,21 +24,5 @@
   "components/messages/MessageGroup.tsx": {
     "small": 3,
     "accentFill": 1
-  },
-  "components/moderation/ActionSheet.tsx": {
-    "small": 1
-  },
-  "components/moderation/ReportSheet.tsx": {
-    "small": 1,
-    "accentFill": 1
-  },
-  "components/night/EventHeader.tsx": {
-    "small": 1
-  },
-  "components/night/HostPanel.tsx": {
-    "small": 9
-  },
-  "components/night/RsvpForm.tsx": {
-    "small": 6
   }
 }

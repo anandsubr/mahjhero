@@ -140,8 +140,8 @@ const webSelectStyle: CSSProperties = {
 
 const chipStyle = {
   position: 'relative' as const,
-  height: 38,
-  paddingHorizontal: 14,
+  minHeight: 40,
+  paddingHorizontal: 12,
   borderRadius: radius.pill,
   backgroundColor: colors.bg,
   alignItems: 'center' as const,
@@ -150,7 +150,8 @@ const chipStyle = {
 
 const chipTextStyle = {
   fontFamily: type.bodySemiBold,
-  fontSize: 15,
+  fontSize: 16,
+  lineHeight: 20,
   color: colors.text,
 };
 
@@ -166,7 +167,7 @@ const tileStyle = {
   backgroundColor: colors.bg,
 };
 
-const tileLabelStyle = { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] };
+const tileLabelStyle = { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel };
 
 const tileValueRowStyle = { flexDirection: 'row' as const, alignItems: 'center' as const, gap: 6 };
 

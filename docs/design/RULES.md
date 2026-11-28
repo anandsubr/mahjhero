@@ -40,7 +40,8 @@ Terracotta *text* is `accent-700` (the weekday above a date, "Past games ›").
 - **Segmented / chip controls**: avoid them. Where one remains, the selected
   segment is `selectedFill` (neutral-100) raised with `shadow.sm` and an ink
   label inside a `surface` track. Never a terracotta fill.
-- A selected calendar day or an "on" toggle button is ink.
+- A selected calendar day, an "on" switch (`components/Toggle.tsx`, GameForm's
+  switch) or an "on" toggle button is ink.
 
 ## 4. Status and counts
 - A role is a plain label, not a chip: an 8px dot and a word, Figtree 600 16px,
@@ -48,8 +49,10 @@ Terracotta *text* is `accent-700` (the weekday above a date, "Past games ›").
   commitment ("Hosting", "Going"); muted for the rest ("Maybe", "Waitlist",
   "Invited").
 - Seats read "1 of 8 seats", not "1/8" with an icon.
-- Keep a count only when it's actionable (unread notifications). No tab
-  badges, "(3)" on filters or "3 games" on sections.
+- Keep a count only when it's actionable: unread notifications, or the door
+  list's "To check 3" / "Unpaid 2" filter chips that a host works through at
+  the door. No tab badges, "(3)" on Home filters or "3 games" on sections.
+- Ratios read in words: "1 of 4 seated", "3 of 4 here", not "1/4".
 
 ## 5. Type
 - DM Serif Display 400 for the wordmark, screen titles, section headings and
@@ -91,8 +94,14 @@ UPDATE_DRIFT_BASELINE=1 npx vitest run lib/design-drift.test.ts
 
 and commit the smaller baseline. The goal is an empty file.
 
-## Next batch (seen, not fixed)
-Small type and leftover pills on screens outside Home and the group's Games:
-Members (skill chip, `MemberRow`), Board, Photos, the game screen and seat
-sheet, Check-in, New/Edit game, Profile, Alerts, Friends, the Mahj Night
-event page. `lib/design-drift-baseline.json` lists every file and count.
+## Status (Nov 2026)
+Both cleanup batches are done (PRs #97 and the batch-2 follow-up). The
+baseline holds only sanctioned exceptions:
+- `components/messages/*`: the Messages screens' approved small type.
+- `components/GameRow.tsx`: the 14px weekday caps over the date numeral.
+- `components/MahjongTile.tsx`: the tile's own label and selected fill.
+- accent-700 fills that aren't selection or actions: `ErrorBanner`,
+  `InAppBrowserBanner`, `UnreadBadge`, `ThreadAvatar` (a group's avatar),
+  `MessageGroup` (your own message bubble).
+
+Anything new must not add to that list.

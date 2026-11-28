@@ -2,7 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import SkillTierPips from './SkillTierPips';
 import type { SkillTier } from '../lib/bookings';
-import { colors, radius, space, type } from '../lib/theme';
+import { colors, radius, shadow, space, type } from '../lib/theme';
 
 export const TIER_OPTIONS: { value: SkillTier; label: string }[] = [
   { value: 'mixed', label: 'Any level' },
@@ -80,7 +80,7 @@ export default function TierPicker({
                 disabled ? styles.disabled : null,
               ]}
             >
-              <SkillTierPips tier={option.value} color={selected ? colors.bg : colors.text} />
+              <SkillTierPips tier={option.value} color={selected ? colors.selectedText : colors.text} />
             </Pressable>
           );
         })}
@@ -117,9 +117,14 @@ const styles = StyleSheet.create({
     gap: space[2],
     marginTop: space[3],
   },
+  // A segmented control (docs/design/RULES.md §3): the options sit flat in
+  // one surface track; the selected one is the raised selectedFill pill.
   row: {
     flexDirection: 'row',
-    gap: space[2],
+    gap: space[1],
+    padding: 4,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surface,
   },
   pill: {
     borderRadius: radius.pill,
@@ -130,20 +135,23 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: 1,
   },
+  // Never a terracotta fill. The current tier is also spelled out in
+  // words beside the track (`current`), so the raised pill is never the
+  // only signal.
   selected: {
-    // accent[600]: 3:1 non-text contrast for the state (lib/theme.test.ts).
-    backgroundColor: colors.accent[600],
+    backgroundColor: colors.selectedFill,
     borderColor: 'transparent',
+    ...shadow.sm,
   },
   unselected: {
-    backgroundColor: colors.surface,
-    borderColor: colors.divider,
+    backgroundColor: 'transparent',
+    borderColor: 'transparent',
   },
   disabled: {
     opacity: 0.45,
   },
   current: {
-    fontFamily: type.heading,
+    fontFamily: type.bodySemiBold,
     fontSize: type.size.body,
     color: colors.text,
   },

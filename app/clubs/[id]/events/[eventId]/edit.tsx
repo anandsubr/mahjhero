@@ -928,7 +928,7 @@ export default function EditEventScreen() {
               <ToggleRow
                 icon={null}
                 title="Beginners welcome"
-                helper="Shows a badge on the invite. The seating plan puts someone who can teach at each table."
+                helper="Shows Beginners welcome on the invite. The seating plan puts someone who can teach at each table."
                 value={nightBeginners}
                 onValueChange={setNightBeginners}
               />
@@ -1236,9 +1236,9 @@ const styles = StyleSheet.create({
   loadingBody: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   help: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
     paddingHorizontal: 6,
   },
   stopRow: {
@@ -1249,6 +1249,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
-  stopLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 15, color: colors.text },
-  stopValue: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.neutral[700] },
+  stopLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 16, color: colors.text },
+  stopValue: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.textMuted },
 });

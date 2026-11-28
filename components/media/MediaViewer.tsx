@@ -6,7 +6,7 @@ import ReportSheet from '../moderation/ReportSheet';
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '../icons';
 import type { ClubMedia } from '../../lib/club-media';
 import { MONTHS } from '../../lib/home';
-import { colors } from '../../lib/theme';
+import { colors, type } from '../../lib/theme';
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
@@ -188,8 +188,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   footerText: { flex: 1, gap: 4 },
-  caption: { color: colors.onDark, fontSize: 14 },
-  error: { color: colors.accent[300], fontSize: 14, fontWeight: '700' },
+  caption: { fontFamily: type.bodyRegular, color: colors.onDark, fontSize: type.size.helper, lineHeight: 22 },
+  error: { fontFamily: type.bodyBold, color: colors.accent[300], fontSize: 16, lineHeight: 22 },
   remove: { minHeight: 44, minWidth: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  removeText: { color: colors.onDark, fontSize: 15, fontWeight: '700' },
+  removeText: { fontFamily: type.bodyBold, color: colors.onDark, fontSize: 16, lineHeight: 20 },
 });

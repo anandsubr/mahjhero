@@ -1,12 +1,11 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
-import Tag from '../Tag';
+import { StatusLabel } from '../Tag';
 import { MessageCircleIcon, MoreHorizontalIcon, UserPlusIcon } from '../icons';
 import type { ClubMember } from '../../lib/clubs';
 import { avatarColorsFor } from '../../lib/friends';
 import { memberInitials, memberName, skillLabel } from '../../lib/members';
-import type { SkillLevel } from '../../lib/profile';
-import { colors, radius, type, type AvatarPair } from '../../lib/theme';
+import { colors, type } from '../../lib/theme';
 
 type Props = {
   member: ClubMember;
@@ -26,17 +25,11 @@ type Props = {
 const AVATAR_SIZE = 46;
 const ICON_BUTTON_SIZE = 44;
 
-/** Skill chip colours per level (Linen & Jade §4); Intermediate is avatar-3. */
-const SKILL_CHIP: Record<SkillLevel, AvatarPair> = {
-  beginner: { bg: colors.accent2[200], fg: colors.accent2[800] },
-  intermediate: colors.avatar[2],
-  advanced: { bg: colors.accent[200], fg: colors.accent[800] },
-};
-
 /**
  * One person in the club hub's Members section (frame 1e): initials avatar,
- * name with a Host/Co-organizer tag, skill level as a coloured chip, and on the right
- * Add friend (or a "Friend" tag) before Message. Presentational -- the
+ * name with a plain Host/Co-host label, skill level as a muted line under it,
+ * and on the right Add friend (or a jade "Friend" label) before Message.
+ * Roles are labels, not chips (docs/design/RULES.md §4). Presentational -- the
  * section owns the calls and busy state.
  */
 export default function MemberRow({
@@ -70,21 +63,15 @@ export default function MemberRow({
             <Text style={styles.name} numberOfLines={1}>
               {isSelf ? `${name} (you)` : name}
             </Text>
-            {roleTag ? <Tag size="small">{roleTag}</Tag> : null}
+            {roleTag ? <StatusLabel>{roleTag}</StatusLabel> : null}
           </View>
-          {skill && member.skill_level ? (
-            <View style={[styles.skillChip, { backgroundColor: SKILL_CHIP[member.skill_level].bg }]}>
-              <Text style={[styles.skill, { color: SKILL_CHIP[member.skill_level].fg }]}>{skill}</Text>
-            </View>
-          ) : null}
+          {skill && member.skill_level ? <Text style={styles.skill}>{skill}</Text> : null}
         </View>
         {isSelf ? null : (
           <View style={styles.actions}>
             {isFriend ? (
               <View style={styles.friendTag}>
-                <Tag size="small" variant="accent2">
-                  Friend
-                </Tag>
+                <StatusLabel tone="jade">Friend</StatusLabel>
               </View>
             ) : (
               <Pressable
@@ -176,18 +163,16 @@ const styles = StyleSheet.create({
   name: {
     fontFamily: type.bodySemiBold,
     fontSize: 16,
+    lineHeight: 22,
     color: colors.text,
     flexShrink: 1,
   },
-  skillChip: {
-    alignSelf: 'flex-start',
-    borderRadius: radius.pill,
-    paddingVertical: 2,
-    paddingHorizontal: 9,
-  },
+  // Skill is helper text, not a chip (RULES.md amendments: 16px floor).
   skill: {
-    fontFamily: type.bodyBold,
-    fontSize: 12,
+    fontFamily: type.bodyRegular,
+    fontSize: type.size.helper,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
   actions: {
     flexDirection: 'row',
@@ -196,7 +181,7 @@ const styles = StyleSheet.create({
   friendTag: {
     minHeight: ICON_BUTTON_SIZE,
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: 8,
   },
   iconButton: {
     width: ICON_BUTTON_SIZE,

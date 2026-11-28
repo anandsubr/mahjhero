@@ -47,10 +47,11 @@ export default function CommentsPeek({ comments, total, onPress }: Props) {
 const styles = StyleSheet.create({
   block: { backgroundColor: colors.surface, borderRadius: 18, padding: 14, gap: 12 },
   row: { flexDirection: 'row', gap: 10, alignItems: 'flex-start' },
-  avatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
-  initials: { fontFamily: type.bodyBold, fontSize: 12 },
+  // 36pt so two 16px initials fit without touching the edge.
+  avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  initials: { fontFamily: type.bodyBold, fontSize: 16 },
   text: { flex: 1, minWidth: 0 },
-  name: { fontFamily: type.bodyBold, fontSize: 14, color: colors.accent[700] },
-  body: { fontFamily: type.bodyRegular, fontSize: 15, color: colors.text },
-  viewAll: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700], minHeight: 24 },
+  name: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
+  body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.text },
+  viewAll: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.accent[700], minHeight: 24 },
 });

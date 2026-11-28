@@ -7,7 +7,6 @@ import Card from '../../../components/Card';
 import DashboardHeader from '../../../components/DashboardHeader';
 import ErrorBanner from '../../../components/ErrorBanner';
 import Screen from '../../../components/Screen';
-import Tag from '../../../components/Tag';
 import TextField from '../../../components/TextField';
 import { ChevronLeftIcon } from '../../../components/icons';
 import { canInvite, fetchClub, fetchRoster } from '../../../lib/clubs';
@@ -249,7 +248,8 @@ export default function VenuesScreen() {
               <>
                 <View style={styles.row}>
                   <Text style={styles.name}>{venue.name}</Text>
-                  {venue.visibility === 'public' ? <Tag>Shared</Tag> : null}
+                  {/* A plain label, not a chip (docs/design/RULES.md §4). */}
+                  {venue.visibility === 'public' ? <Text style={styles.status}>Shared</Text> : null}
                 </View>
                 {venue.address_line ? (
                   <Text style={styles.help}>{venue.address_line}</Text>
@@ -308,6 +308,7 @@ const styles = StyleSheet.create({
     color: colors.text,
     flexShrink: 1,
   },
+  status: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textMuted },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',

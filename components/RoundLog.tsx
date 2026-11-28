@@ -22,7 +22,7 @@ type Props = {
 
 /**
  * A table's round-by-round log, as the game-screen 2a handoff draws it:
- * "Rounds" with how many have been played, then one row per round, newest
+ * "Rounds", then one row per round, newest
  * first -- the winner's avatar, their name over "Round N", and the trophy
  * with "+points". The latest round's row is tinted.
  *
@@ -42,10 +42,9 @@ export default function RoundLog({
   const played = rounds.length;
   return (
     <View style={styles.section}>
-      <View style={styles.header}>
-        <Text style={styles.heading}>Rounds</Text>
-        {played > 0 ? <Text style={styles.meta}>{`${played} played`}</Text> : null}
-      </View>
+      {/* No "N played" count beside the heading (docs/design/RULES.md §4:
+          counts only when actionable) -- each row already says its round. */}
+      <Text style={styles.heading}>Rounds</Text>
       {played === 0 ? (
         <Text style={styles.help}>No rounds recorded yet.</Text>
       ) : (
@@ -79,7 +78,7 @@ export default function RoundLog({
                 accessible
                 accessibilityLabel={`${round.winner_name} won ${round.points} points`}
               >
-                <TrophyIcon size={15} color={colors.accent[600]} />
+                <TrophyIcon size={16} color={colors.accent[600]} />
                 <Text style={styles.pointsText}>{`+${round.points}`}</Text>
               </View>
               {canDelete ? (
@@ -108,16 +107,11 @@ export default function RoundLog({
 
 const styles = StyleSheet.create({
   section: { gap: 8 },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-  },
-  heading: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
-  meta: { fontFamily: type.bodyRegular, fontSize: 12, color: colors.neutral[700] },
-  help: { fontFamily: type.bodyRegular, fontSize: 14, color: colors.neutral[700] },
+  heading: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
+  meta: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 20, color: colors.textMuted },
+  help: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   row: {
-    minHeight: 52,
+    minHeight: 56,
     paddingTop: 6,
     paddingRight: 12,
     paddingBottom: 6,
@@ -136,11 +130,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 13 },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
   rowText: { flex: 1, minWidth: 0 },
-  winner: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  winner: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.text },
   points: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  pointsText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.accent[700] },
+  pointsText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.accent[700] },
   delete: {
     width: 36,
     height: 36,

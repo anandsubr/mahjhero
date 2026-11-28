@@ -153,8 +153,8 @@ export default function TimeField({ value, onChange, label, compact = false, til
 const styles = StyleSheet.create({
   container: { flex: 1 },
   chip: {
-    height: 38,
-    paddingHorizontal: 14,
+    minHeight: 40,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.bg,
     alignItems: 'center',
@@ -170,10 +170,10 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: colors.bg,
   },
-  tileLabel: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
+  tileLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
   tileValueRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tileValue: { flex: 1, fontFamily: type.heading, fontSize: 22, color: colors.text },
-  chipText: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
+  chipText: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
   iosPicker: {
     // The library sizes itself; this only stops it from stretching past its
     // content width and squeezing the "to" label between the two fields.

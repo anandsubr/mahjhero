@@ -68,9 +68,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   trackOn: {
-    // accent[600], not accentColor: a state indicator needs WCAG 1.4.11's
-    // 3:1 against its ground (lib/theme.test.ts).
-    backgroundColor: colors.accent[600],
+    // Ink when on (docs/design/RULES.md §3), the same as GameForm's switch:
+    // never a terracotta fill. Ink clears WCAG 1.4.11's 3:1 on any ground.
+    backgroundColor: colors.text,
     justifyContent: 'flex-end',
   },
   trackOff: {

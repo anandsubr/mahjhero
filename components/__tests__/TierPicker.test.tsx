@@ -1,6 +1,7 @@
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import TierPicker from '../TierPicker';
+import { colors } from '../../lib/theme';
 
 describe('TierPicker', () => {
   it('spells out the current tier in words beside the pips', () => {
@@ -28,11 +29,17 @@ describe('TierPicker', () => {
     ).toBe('false');
   });
 
-  it('fills the selected pill with accent[600] for 3:1 non-text contrast', () => {
+  it('raises the selected pill in selectedFill, never a terracotta fill', () => {
     render(<TierPicker tableLabel="Table 1" tier="advanced" onChange={vi.fn()} />);
+    const probe = document.createElement('div');
+    probe.style.backgroundColor = colors.selectedFill;
     expect(
       getComputedStyle(screen.getByLabelText('Table 1: Advanced')).backgroundColor,
-    ).toBe('rgb(196, 95, 59)');
+    ).toBe(probe.style.backgroundColor);
+    // The unselected options sit flat on the surface track.
+    expect(
+      getComputedStyle(screen.getByLabelText('Table 1: Beginner')).backgroundColor,
+    ).not.toBe(probe.style.backgroundColor);
   });
 
   it('calls onChange with the tapped tier', () => {

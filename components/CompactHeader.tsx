@@ -228,8 +228,8 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 16,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.accent2[700],
   },
 });

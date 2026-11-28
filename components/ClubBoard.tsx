@@ -285,8 +285,9 @@ export default ClubBoard;
 const styles = StyleSheet.create({
   caption: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    color: colors.neutral[700],
+    fontSize: type.size.helper,
+    lineHeight: 22,
+    color: colors.textMuted,
   },
   emptyCard: {
     padding: space[4],
@@ -312,5 +313,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   olderPressed: { backgroundColor: colors.neutral[300] },
-  olderText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
+  olderText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.accent[700] },
 });

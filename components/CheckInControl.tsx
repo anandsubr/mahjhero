@@ -29,40 +29,17 @@ type Props = {
  * the full write-up of that trap; `aria-disabled`/`aria-busy` below follow
  * the same flat-prop pattern Button.tsx uses for the identical reason.
  *
- * Both fills' label colour was measured against `lib/theme.ts`'s WCAG
- * relative-luminance formula: `colors.bg` on `colors.accentColor` is
- * 3.03:1 and on `colors.accent2Color` is 3.14:1 — both well under the 4.5:1
- * AA floor for this (non-"large") text size, so both labels use
- * `colors.text` instead. That got accentColor to 4.60:1, but accent2Color
- * only reached 4.45:1 — 0.05 short of AA. Rather than a dark, saturated
- * fill with dark text (which was always going to be a tight fit), the
- * selected fills now use the *300 tint* of each scale (`colors.accent[300]`
- * / `colors.accent2[300]`) instead of the single mid-tone
- * accentColor/accent2Color values: `colors.text` measures 10.97:1 on
- * accent[300] and 11.34:1 on accent2[300] — both miles clear of 4.5:1, and
- * the pastel tint suits this "Organic" palette better than a saturated
- * chip with dark text on it anyway.
- *
- * That tint is close in luminance to `colors.bg` itself, though
- * (accent[300] is only 1.27:1 against bg, accent2[300] only 1.23:1) — too
- * subtle a shift to trust as the *only* signal that a chip is selected, so
- * `choiceOn`/`choiceOff` also widen the border from 2px to 4px AND switch
- * its colour from the neutral `colors.divider` to the saturated
- * `colors.accentColor`/`colors.accent2Color` (the same mid-tones the fill
- * tints are themselves derived from, so the border reads as "more of the
- * same hue", not a clashing third colour). Width alone was a final-review
- * finding: on the one screen used standing up in a dim hall, a 2px-vs-4px
- * difference on an otherwise identical grey line is easy to miss at a
- * glance, and a fill only 1.23–1.27:1 off the page background does not
- * help. On Linen & Jade the terracotta border is `colors.accent[600]`
- * (3.84:1 on `colors.bg`; the mid-tone `accentColor` dropped to 2.75:1)
- * and the jade one `colors.accent2Color` (accent2[600], 3.98:1) — both over
- * the 3:1 WCAG 1.4.11 floor for non-text UI boundaries, pinned in
- * lib/theme.test.ts — and visibly a different hue from the neutral divider
- * (1.38:1 against bg) an unselected chip carries, so colour and width now
- * both signal selection rather than width alone; see
- * components/__tests__/CheckInControl.test.tsx's docstring and the task
- * report for the full measurements.
+ * The selected choice is an "on" toggle, so it is ink (docs/design/RULES.md
+ * §3): a `colors.neutral[900]` fill with a `colors.onDark` label, and the
+ * border switches from the neutral `colors.divider` to the same ink. This
+ * replaced the old pastel tints (jade for Here, terracotta `accent[300]` for
+ * Not coming) under the drift rules -- a selected state is never a
+ * terracotta fill -- and it is a stronger signal than they were: the tints
+ * sat only 1.23-1.27:1 off the page background and needed a 2px-to-4px
+ * border jump to be seen standing up in a dim hall, where an ink pill next
+ * to an outlined one is unmistakable. Cream on neutral-900 is far past AA;
+ * the label is also bold when selected, so weight signals it as well as
+ * colour.
  *
  * Used by all three surfaces — the door list, the event screen, and Your
  * games — so a host and a member cannot end up with controls that behave
@@ -104,7 +81,7 @@ export default function CheckInControl({
           isDisabled && styles.dim,
         ]}
       >
-        <Text style={styles.text}>Here</Text>
+        <Text style={[styles.text, state === 'arrived' && styles.textOn]}>Here</Text>
       </Pressable>
 
       <Pressable
@@ -117,11 +94,11 @@ export default function CheckInControl({
         onPress={() => press('no_show')}
         style={[
           styles.choice,
-          state === 'no_show' && styles.choiceOff,
+          state === 'no_show' && styles.choiceOn,
           isDisabled && styles.dim,
         ]}
       >
-        <Text style={styles.text}>Not coming</Text>
+        <Text style={[styles.text, state === 'no_show' && styles.textOn]}>Not coming</Text>
       </Pressable>
     </View>
   );
@@ -136,24 +113,12 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.divider,
   },
-  // Pastel tints for the FILL, not `accentColor`/`accent2Color` — see the
-  // contrast measurements in this file's docstring. `borderWidth` jumps
-  // from the base 2px to 4px AND `borderColor` switches from the neutral
-  // `colors.divider` to the saturated mid-tone, so a selected chip is
-  // never signalled by width alone.
+  // An "on" toggle is ink -- see this file's docstring.
   choiceOn: {
-    backgroundColor: colors.accent2[300],
-    borderWidth: 4,
-    borderColor: colors.accent2Color,
-  },
-  choiceOff: {
-    backgroundColor: colors.accent[300],
-    borderWidth: 4,
-    borderColor: colors.accent[600],
+    backgroundColor: colors.neutral[900],
+    borderColor: colors.neutral[900],
   },
   dim: { opacity: 0.4 },
-  // `colors.text`, not `colors.bg` — see the contrast measurements in this
-  // file's docstring. Both fills use the same label colour, and both clear
-  // 4.5:1 with a wide margin.
   text: { fontFamily: type.bodyRegular, fontSize: type.size.body, color: colors.text },
+  textOn: { fontFamily: type.bodyBold, color: colors.onDark },
 });

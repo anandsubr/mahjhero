@@ -151,7 +151,9 @@ export default function VenuePicker({
           </Text>
         </View>
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        <Button onPress={save} loading={saving} accessibilityLabel="Save venue">
+        {/* Secondary: it sits inside a form (New/Edit game) whose one
+            terracotta fill is that form's own primary action. */}
+        <Button variant="secondary" onPress={save} loading={saving} accessibilityLabel="Save venue">
           Save venue
         </Button>
         <Button
@@ -307,7 +309,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   rowText: { flex: 1, minWidth: 0 },
-  rowLabel: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
+  rowLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
   rowInput: {
     fontFamily: type.bodySemiBold,
     fontSize: 16,
@@ -334,11 +336,10 @@ const styles = StyleSheet.create({
     ...shadow.md,
   },
   resultsGroup: {
-    fontFamily: type.bodyBold,
-    fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.neutral[700],
+    fontFamily: type.bodySemiBold,
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.textMuted,
     paddingHorizontal: 16,
     paddingTop: 4,
     paddingBottom: 4,
@@ -373,7 +374,7 @@ const styles = StyleSheet.create({
   resultText: { flex: 1, minWidth: 0, gap: 1 },
   resultName: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.text },
   resultMatch: { fontFamily: type.bodyBold, color: colors.accent[700] },
-  resultMeta: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  resultMeta: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 20, color: colors.textMuted },
   addTitle: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700] },
   resultsDivider: {
     height: 1,

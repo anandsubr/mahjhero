@@ -19,7 +19,6 @@ import RoundTimer from '../../../../../components/RoundTimer';
 import AddToCalendar from '../../../../../components/AddToCalendar';
 import { appOrigin } from '../../../../../lib/mahj-nights';
 import Screen from '../../../../../components/Screen';
-import Tag from '../../../../../components/Tag';
 import TableCard from '../../../../../components/TableCard';
 import TipCard, { TipText } from '../../../../../components/TipCard';
 import WaitlistPanel from '../../../../../components/WaitlistPanel';
@@ -1061,7 +1060,7 @@ export default function EventScreen() {
               </Pressable>
             ) : null}
           </View>
-          {event.status === 'cancelled' ? <Tag>Cancelled</Tag> : null}
+          {event.status === 'cancelled' ? <StatusLabel>Cancelled</StatusLabel> : null}
         </View>
         {overridden('title') ? (
           <Text style={styles.help}>Renamed for this week</Text>
@@ -1228,7 +1227,7 @@ export default function EventScreen() {
           <GhostPill
             label="Add table"
             accessibilityLabel="Add a table"
-            icon={<PlusIcon size={14} color={colors.accent[700]} />}
+            icon={<PlusIcon size={16} color={colors.accent[700]} />}
             disabled={busy}
             onPress={() => run(() => addEventTable(event.id))}
             style={styles.addTable}
@@ -1266,9 +1265,9 @@ export default function EventScreen() {
                         {person.profile_id === me ? 'You' : person.display_name}
                       </Text>
                       {rosterGroupSizes[person.group_id] > 1 ? (
-                        <Tag variant="accent2">
+                        <StatusLabel>
                           {`Group of ${rosterGroupSizes[person.group_id]}`}
-                        </Tag>
+                        </StatusLabel>
                       ) : null}
                     </View>
                   ))
@@ -1762,7 +1761,7 @@ export default function EventScreen() {
             ]}
           >
             {invitingGuest ? (
-              <ActivityIndicator size="small" color={colors.bg} />
+              <ActivityIndicator size="small" color={colors.onDark} />
             ) : (
               <Text style={styles.guestSendText}>Invite</Text>
             )}
@@ -1779,6 +1778,21 @@ export default function EventScreen() {
       {/* "Cancel this game" lives on the Edit screen now (game form
           handoff), behind a confirmation. */}
     </Screen>
+  );
+}
+
+/**
+ * A plain status label (docs/design/RULES.md §4), not a chip: an 8px muted
+ * dot and a Figtree 600 16px word -- "Cancelled" beside the title, "Group of
+ * 2" on an open-seating roster row. Neither is the viewer's own commitment,
+ * so both are muted.
+ */
+function StatusLabel({ children }: { children: string }) {
+  return (
+    <View style={styles.status}>
+      <View aria-hidden style={styles.statusDot} />
+      <Text style={styles.statusText}>{children}</Text>
+    </View>
   );
 }
 
@@ -1876,18 +1890,29 @@ const styles = StyleSheet.create({
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   when: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.neutral[800],
   },
   where: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.neutral[800],
   },
   fee: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.neutral[800],
+  },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.neutral[500] },
+  statusText: {
+    fontFamily: type.bodySemiBold,
+    fontSize: type.size.helper,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
   notes: {
     fontFamily: type.bodyRegular,
@@ -1915,8 +1940,8 @@ const styles = StyleSheet.create({
   },
   sectionMeta: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    color: colors.neutral[700],
+    fontSize: type.size.helper,
+    color: colors.textMuted,
     flexShrink: 1,
   },
   ghostPill: {
@@ -1932,10 +1957,10 @@ const styles = StyleSheet.create({
   ghostPillDisabled: { opacity: 0.5 },
   ghostPillText: {
     fontFamily: type.bodyBold,
-    fontSize: 14,
+    fontSize: 16,
     color: colors.accent[700],
   },
-  ghostPillTextLarge: { fontSize: 15 },
+  ghostPillTextLarge: { fontSize: type.size.body },
   // The pill's own side padding would push "Add table" in from the column
   // edge the heading aligns to.
   addTable: { marginRight: -12 },
@@ -1948,7 +1973,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     flexBasis: '45%',
     minWidth: 0,
-    height: 56,
+    minHeight: 60,
+    paddingVertical: 8,
     borderRadius: 18,
     backgroundColor: colors.surface,
     flexDirection: 'row',
@@ -1960,8 +1986,8 @@ const styles = StyleSheet.create({
   optionTileDisabled: { opacity: 0.5 },
   optionTileText: {
     fontFamily: type.bodySemiBold,
-    fontSize: 14,
-    lineHeight: 17,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.text,
     flexShrink: 1,
   },
@@ -1995,7 +2021,7 @@ const styles = StyleSheet.create({
   },
   guestSendPressed: { backgroundColor: colors.neutral[800] },
   guestSendBusy: { opacity: 0.6 },
-  guestSendText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.bg },
+  guestSendText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onDark },
   chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
