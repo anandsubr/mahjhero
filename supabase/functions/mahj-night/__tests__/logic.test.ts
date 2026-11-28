@@ -5,8 +5,10 @@ import {
   eventLink,
   formatWhen,
   parseRsvpRequest,
+  parseWantsMoreRequest,
   rsvpError,
   shapePage,
+  viewerHash,
 } from '../logic';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
@@ -31,6 +33,42 @@ describe('parseRsvpRequest', () => {
   it('keeps a plausible secret and drops a junk one', () => {
     expect(parseRsvpRequest({ ...ok, secret: 'x'.repeat(32) })?.secret).toBe('x'.repeat(32));
     expect(parseRsvpRequest({ ...ok, secret: 'x' })?.secret).toBeNull();
+  });
+});
+
+describe('parseWantsMoreRequest', () => {
+  it('accepts the wants_more action, with or without a secret', () => {
+    expect(parseWantsMoreRequest({ action: 'wants_more', token: TOKEN })).toEqual({ token: TOKEN, secret: null });
+    expect(parseWantsMoreRequest({ action: 'wants_more', token: TOKEN, secret: 'x'.repeat(32) })).toEqual({
+      token: TOKEN,
+      secret: 'x'.repeat(32),
+    });
+  });
+
+  it('drops a junk secret and refuses a bad token or another action', () => {
+    expect(parseWantsMoreRequest({ action: 'wants_more', token: TOKEN, secret: 'x' })?.secret).toBeNull();
+    expect(parseWantsMoreRequest({ action: 'wants_more', token: 'short' })).toBeNull();
+    expect(parseWantsMoreRequest({ action: 'rsvp', token: TOKEN })).toBeNull();
+    expect(parseWantsMoreRequest({ token: TOKEN, name: 'Ana', email: 'a@b.co', status: 'going' })).toBeNull();
+    expect(parseWantsMoreRequest(null)).toBeNull();
+  });
+});
+
+describe('viewerHash', () => {
+  const day = new Date('2026-12-05T15:00:00Z');
+
+  it('is a 64-character hex digest that never contains the address', async () => {
+    const hash = await viewerHash('203.0.113.7', 'Safari', day, 'salt');
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).not.toContain('203');
+  });
+
+  it('is the same for one viewer on one day, and changes with the day, the browser or the salt', async () => {
+    const a = await viewerHash('203.0.113.7', 'Safari', day, 'salt');
+    expect(await viewerHash('203.0.113.7', 'Safari', new Date('2026-12-05T23:59:00Z'), 'salt')).toBe(a);
+    expect(await viewerHash('203.0.113.7', 'Safari', new Date('2026-12-06T00:01:00Z'), 'salt')).not.toBe(a);
+    expect(await viewerHash('203.0.113.7', 'Chrome', day, 'salt')).not.toBe(a);
+    expect(await viewerHash('203.0.113.7', 'Safari', day, 'other')).not.toBe(a);
   });
 });
 

@@ -16,6 +16,11 @@ vi.mock('./supabase', () => ({
 }));
 
 import {
+  askForRegularGame,
+  convertNightToGroup,
+  inKeepPlayingWindow,
+  nightMorningAfter,
+  wantsMoreLine,
   createMahjNight,
   fetchEventPage,
   fetchMyMahjNights,
@@ -157,5 +162,86 @@ describe("the planner's wording", () => {
     expect(setsWarning(5, 2, 0)).toBe('You have 5 going and no sets. Ask someone to bring a set.');
     // Never more tables than planned, however many sets.
     expect(setsWarning(9, 2, 5)).toBe('You have 9 going and 5 sets. Ask someone to bring a set, or cap at 8.');
+  });
+});
+
+describe('askForRegularGame', () => {
+  it('posts the wants_more action with the secret', async () => {
+    invoke.mockResolvedValue({ data: { ok: true }, error: null });
+    expect(await askForRegularGame('tok', 's'.repeat(32))).toEqual({ error: null });
+    expect(invoke).toHaveBeenCalledWith('mahj-night', {
+      method: 'POST',
+      body: { action: 'wants_more', token: 'tok', secret: 's'.repeat(32) },
+    });
+  });
+
+  it('sends no secret when there is none, and says so on failure', async () => {
+    invoke.mockResolvedValue({ data: null, error: { context: { status: 404 } } });
+    expect((await askForRegularGame('tok', null)).error).toBe('Could not send that. Try again.');
+    expect(invoke).toHaveBeenCalledWith('mahj-night', { method: 'POST', body: { action: 'wants_more', token: 'tok' } });
+  });
+});
+
+describe('convertNightToGroup', () => {
+  it('converts, then sends each invite email', async () => {
+    rpc.mockResolvedValue({ data: { club_id: 'c1', invite_ids: ['i1', 'i2'] }, error: null });
+    invoke.mockResolvedValueOnce({ data: {}, error: null }).mockResolvedValueOnce({ data: null, error: { message: 'x' } });
+    const result = await convertNightToGroup('c1', ' Friday Tiles ', ' Fridays ');
+    expect(rpc).toHaveBeenCalledWith('convert_night_to_group', {
+      target_club: 'c1',
+      group_name: 'Friday Tiles',
+      group_rhythm: 'Fridays',
+    });
+    expect(invoke).toHaveBeenCalledWith('send-club-invite', { body: { inviteId: 'i1' } });
+    expect(invoke).toHaveBeenCalledWith('send-club-invite', { body: { inviteId: 'i2' } });
+    expect(result).toEqual({ clubId: 'c1', unsent: 1, error: null });
+  });
+
+  it('maps the refusals to plain words and sends nothing', async () => {
+    rpc.mockResolvedValue({ data: null, error: { message: 'already a group' } });
+    expect((await convertNightToGroup('c1', 'x', '')).error).toBe('This night is already a group.');
+    rpc.mockResolvedValue({ data: null, error: { message: 'the night has not ended yet' } });
+    expect((await convertNightToGroup('c1', 'x', '')).error).toBe('You can do this once the night is over.');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Keep playing? window', () => {
+  it('opens at 8am the morning after, in the night\'s timezone', () => {
+    // Ends 10pm Friday Dec 4 in New York (03:00Z Saturday).
+    expect(nightMorningAfter('2026-12-05T03:00:00Z', 'America/New_York').toISOString()).toBe(
+      '2026-12-05T13:00:00.000Z',
+    );
+    // Ends 12:30am Saturday: the morning after is Sunday.
+    expect(nightMorningAfter('2026-12-05T05:30:00Z', 'America/New_York').toISOString()).toBe(
+      '2026-12-06T13:00:00.000Z',
+    );
+    expect(nightMorningAfter('2026-12-05T03:00:00Z', 'America/Los_Angeles').toISOString()).toBe(
+      '2026-12-05T16:00:00.000Z',
+    );
+  });
+
+  it('follows a daylight-saving change overnight', () => {
+    // Ends 10pm Saturday Nov 7 2026 EDT; Sunday 8am is EST.
+    expect(nightMorningAfter('2026-11-08T02:00:00Z', 'America/New_York').toISOString()).toBe(
+      '2026-11-08T13:00:00.000Z',
+    );
+  });
+
+  it('lasts 14 days', () => {
+    const ends = '2026-12-05T03:00:00Z';
+    expect(inKeepPlayingWindow(ends, 'America/New_York', new Date('2026-12-05T12:59:00Z'))).toBe(false);
+    expect(inKeepPlayingWindow(ends, 'America/New_York', new Date('2026-12-05T13:00:00Z'))).toBe(true);
+    expect(inKeepPlayingWindow(ends, 'America/New_York', new Date('2026-12-19T12:59:00Z'))).toBe(true);
+    expect(inKeepPlayingWindow(ends, 'America/New_York', new Date('2026-12-19T13:00:00Z'))).toBe(false);
+  });
+});
+
+describe('wantsMoreLine', () => {
+  it('names who asked', () => {
+    expect(wantsMoreLine([])).toBeNull();
+    expect(wantsMoreLine(['Gus'])).toBe('Gus wants a regular game');
+    expect(wantsMoreLine(['Gus', 'Yara'])).toBe('Gus and Yara want a regular game');
+    expect(wantsMoreLine(['Gus', 'Yara', 'Ana'])).toBe('Gus, Yara and Ana want a regular game');
   });
 });

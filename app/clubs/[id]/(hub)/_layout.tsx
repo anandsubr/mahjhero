@@ -18,6 +18,7 @@ import ClubHubHeader from '../../../../components/hub/ClubHubHeader';
 import { ClubHubContext, type ClubHubValue } from '../../../../components/hub/ClubHubContext';
 import { HUB_SECTIONS, type HubSection } from '../../../../lib/club-hub';
 import { canInvite, fetchClub, fetchMemberCount, fetchMyRoles, type Club, type ClubRole } from '../../../../lib/clubs';
+import { fetchGroupLinkSettings } from '../../../../lib/group-link';
 import { useSession } from '../../../../lib/session';
 import { colors, type } from '../../../../lib/theme';
 
@@ -30,7 +31,17 @@ import { colors, type } from '../../../../lib/theme';
  */
 const HEADER_HEIGHT = 16 + 40 + 26 + 22 + 69;
 
-type Loaded = { club: Club; role: ClubRole | null; memberCount: number | null };
+type Loaded = {
+  club: Club;
+  role: ClubRole | null;
+  memberCount: number | null;
+  /**
+   * The join link's token while it is on, for the header's share button
+   * (pivot batch 3). Null when it is off or could not be read: the button
+   * then shares the group code instead.
+   */
+  joinToken: string | null;
+};
 type State = { status: 'loading' } | { status: 'failed' } | ({ status: 'ready' } & Loaded);
 
 /** The last route segment, e.g. `games` in `clubs/[id]/(hub)/games`. */
@@ -61,10 +72,11 @@ export default function ClubHubLayout() {
   const fetchAll = useCallback(async (background: boolean): Promise<void> => {
     if (!id || !userId) return;
     const seq = ++loadSeq.current;
-    const [club, roles, memberCount] = await Promise.all([
+    const [club, roles, memberCount, link] = await Promise.all([
       fetchClub(id),
       fetchMyRoles(userId),
       fetchMemberCount(id),
+      fetchGroupLinkSettings(id),
     ]);
     if (seq !== loadSeq.current) return;
     if (!club || !roles) {
@@ -72,7 +84,8 @@ export default function ClubHubLayout() {
       return;
     }
     const role = roles.find((r) => r.club_id === id)?.role ?? null;
-    setState({ status: 'ready', club, role, memberCount });
+    const joinToken = link?.link_enabled ? link.link_token : null;
+    setState({ status: 'ready', club, role, memberCount, joinToken });
   }, [id, userId]);
 
   const load = useCallback(() => fetchAll(false), [fetchAll]);
@@ -165,6 +178,7 @@ export default function ClubHubLayout() {
         <ClubHubHeader
           club={context.club}
           memberCount={state.status === 'ready' ? state.memberCount : null}
+          joinToken={state.status === 'ready' ? state.joinToken : null}
           canManage={context.role ? canInvite(context.role) : false}
           active={active}
           onBack={() => router.replace('/home')}

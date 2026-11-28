@@ -1,4 +1,4 @@
-import { renderShell } from '../_shared/email-shell.ts';
+import { hostPromoUrl, renderShell } from '../_shared/email-shell.ts';
 import { bodyFor } from './templates/bodies.ts';
 import { assertCleanAddress, renderText, sanitizeSubject } from '../_shared/email-text.ts';
 import type { Message, RenderRow } from './types.ts';
@@ -11,7 +11,7 @@ export function renderMessage(row: RenderRow, appUrl: string): Message {
   return {
     to: assertCleanAddress(row.recipient_email),
     subject: sanitizeSubject(body.subject),
-    html: renderShell(body, row.club_name, settingsUrl),
-    text: renderText(body, row.club_name, settingsUrl),
+    html: renderShell(body, row.club_name, settingsUrl, hostPromoUrl(appUrl)),
+    text: renderText(body, row.club_name, settingsUrl, hostPromoUrl(appUrl)),
   };
 }

@@ -7,7 +7,16 @@ import { SmtpSender } from '../_shared/smtp.ts';
 import { renderShell } from '../_shared/email-shell.ts';
 import { sanitizeSubject, assertCleanAddress, renderText } from '../_shared/email-text.ts';
 import { corsHeaders } from '../_shared/cors.ts';
-import { buildRsvpEmail, clientIp, eventLink, parseRsvpRequest, rsvpError, shapePage } from './logic.ts';
+import {
+  buildRsvpEmail,
+  clientIp,
+  eventLink,
+  parseRsvpRequest,
+  parseWantsMoreRequest,
+  rsvpError,
+  shapePage,
+  viewerHash,
+} from './logic.ts';
 
 // Same local-stub reasoning as deliver-notifications/index.ts.
 declare const Deno: {
@@ -43,6 +52,7 @@ function json(body: unknown, status: number): Response {
  *
  *   GET  ?token=…&r=<rsvp secret>   the event page, cut to this viewer
  *   POST { token, name, email, status, isBeginner, secret? }   RSVP
+ *   POST { action: 'wants_more', token, secret? }   "Want a regular game?"
  *
  * A signed-in caller's JWT (Authorization: Bearer …) is verified here with
  * auth.getUser; only then is their id passed on as `viewer`, which is what
@@ -74,7 +84,10 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return json({ error: 'failed' }, 500);
     }
     if (!data) return json({ error: 'not_found' }, 404);
-    return json({ page: shapePage(data as Record<string, unknown>) }, 200);
+    const page = data as Record<string, unknown>;
+    // A host looking at their own night isn't a visit worth counting.
+    if (page.tier !== 'host') await logView(admin, request, token);
+    return json({ page: shapePage(page) }, 200);
   }
 
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -85,6 +98,23 @@ Deno.serve(async (request: Request): Promise<Response> => {
   } catch {
     return json({ error: 'invalid JSON body' }, 400);
   }
+  if ((body as { action?: unknown } | null)?.action === 'wants_more') {
+    const ask = parseWantsMoreRequest(body);
+    if (!ask) return json({ error: 'invalid_request' }, 400);
+    const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+    const { error } = await admin.rpc('rsvp_wants_more', {
+      token: ask.token,
+      secret: ask.secret,
+      viewer,
+    });
+    if (error) {
+      const mapped = rsvpError(error.message ?? '');
+      if (mapped.status === 500) console.error('mahj-night: rsvp_wants_more failed', error);
+      return json({ error: mapped.error }, mapped.status);
+    }
+    return json({ ok: true }, 200);
+  }
+
   const rsvp = parseRsvpRequest(body);
   if (!rsvp) return json({ error: 'invalid_request' }, 400);
 
@@ -133,6 +163,26 @@ Deno.serve(async (request: Request): Promise<Response> => {
   }
   return json({ outcome: result.outcome, secret: result.secret, status: result.status }, 200);
 });
+
+/**
+ * One page view per viewer per day, for the RSVP-rate report. Only a
+ * salted hash of who (see viewerHash); never the address itself. Never
+ * breaks the page.
+ */
+async function logView(admin: Admin, request: Request, token: string): Promise<void> {
+  try {
+    const hash = await viewerHash(
+      clientIp(request.headers),
+      request.headers.get('user-agent') ?? '',
+      new Date(),
+      required('SUPABASE_SERVICE_ROLE_KEY'),
+    );
+    const { error } = await admin.rpc('log_night_view', { token, viewer_hash: hash });
+    if (error) console.error('mahj-night: log_night_view failed', error);
+  } catch (cause) {
+    console.error('mahj-night: log_night_view failed', cause);
+  }
+}
 
 async function verifiedViewer(
   admin: Admin,

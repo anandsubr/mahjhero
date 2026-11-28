@@ -50,6 +50,11 @@ vi.mock('../../lib/session', () => ({
 
 const isVisible = vi.fn((_key: string) => true);
 const dismiss = vi.fn();
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return { ...actual, fetchJoinRequests: () => Promise.resolve([]) };
+});
+
 vi.mock('../../lib/use-guides', () => ({
   useGuides: () => ({ isVisible, dismiss, reset: vi.fn() }),
 }));

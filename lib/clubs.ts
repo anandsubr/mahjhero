@@ -528,7 +528,15 @@ export async function joinClubByCode(
     if (!data) {
       return { clubId: null, alreadyMember: false, error: 'No group with that code.' };
     }
-    const result = data as { club_id: string; already_member: boolean };
+    const result = data as { club_id: string; already_member: boolean; pending?: boolean };
+    if (result.pending) {
+      // The host asks before people join (batch 3): there's nothing to open yet.
+      return {
+        clubId: null,
+        alreadyMember: false,
+        error: 'Request sent. A host of this group will let you in.',
+      };
+    }
     return { clubId: result.club_id, alreadyMember: result.already_member, error: null };
   } catch (cause) {
     console.error('joinClubByCode failed', cause);

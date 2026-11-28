@@ -11,6 +11,12 @@ vi.mock('../../lib/club-hub', async (importOriginal) => {
   };
 });
 
+const shareGroupLink = vi.fn();
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return { ...actual, shareGroupLink: (...args: unknown[]) => shareGroupLink(...args) };
+});
+
 import ClubHubHeader from '../hub/ClubHubHeader';
 import SectionButtons from '../hub/SectionButtons';
 
@@ -47,6 +53,7 @@ const COPIED = 'Invite copied. Paste it into a text.';
 
 beforeEach(() => {
   shareClubCode.mockReset();
+  shareGroupLink.mockReset();
 });
 
 afterEach(() => {
@@ -109,6 +116,15 @@ describe('ClubHubHeader', () => {
     });
     expect(screen.queryByText(COPIED)).toBeNull();
     expect(screen.getByText('12 members')).toBeTruthy();
+  });
+
+  it('shares the join link instead of the code while the link is on', async () => {
+    shareGroupLink.mockResolvedValue('copied');
+    renderHeader({ joinToken: 'tok_abcdefghijklmnopqrstuvwx' });
+    fireEvent.click(screen.getByLabelText('Invite people to this group'));
+    expect(shareGroupLink).toHaveBeenCalledWith('Riverside Mah Jongg', 'tok_abcdefghijklmnopqrstuvwx');
+    expect(shareClubCode).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByText(COPIED)).toBeTruthy());
   });
 
   it('announces the subtitle politely', () => {

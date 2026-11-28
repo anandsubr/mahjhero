@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../components/Text';
 import Button from '../components/Button';
+import Card from '../components/Card';
 import BottomBar from '../components/BottomBar';
 import Screen from '../components/Screen';
 import Skeleton from '../components/Skeleton';
@@ -12,7 +13,12 @@ import MyGamesList from '../components/home/MyGamesList';
 import NeedsYouStack from '../components/home/NeedsYouStack';
 import StartChoices from '../components/home/StartChoices';
 import { CalendarIcon } from '../components/icons';
-import { fetchMyMahjNights, nightAsGame, type MyNight } from '../lib/mahj-nights';
+import {
+  fetchMyMahjNights,
+  inKeepPlayingWindow,
+  nightAsGame,
+  type MyNight,
+} from '../lib/mahj-nights';
 import { fetchMyClubs, type Club } from '../lib/clubs';
 import { gameDateKey, localDateKey, mergeNights } from '../lib/home';
 import { fetchMyGames, type MyGame } from '../lib/my-games';
@@ -100,14 +106,23 @@ export default function HomeScreen() {
 
   // Upcoming = from today on. Mahj Nights join here (pivot batch 2b), one row
   // each, tagged with the viewer's part.
-  const games = useMemo(
+  // Only nights still to come are games; a host's finished night can come
+  // back from my_mahj_nights for its Keep playing? window (batch 3).
+  const games = useMemo(() => {
+    if (upcoming === null) return null;
+    const now = Date.now();
+    const ahead = nights.filter((n) => new Date(n.endsAt).getTime() > now);
+    return mergeNights(upcoming, ahead, nightAsGame).filter(
+      (g) => gameDateKey(g.startsAt, g.timezone) >= todayKey,
+    );
+  }, [upcoming, nights, todayKey]);
+
+  // Keep playing? (batch 3): nights I hosted, from 8am the morning after
+  // for 14 days. Converted nights are groups and don't come back here.
+  const keepPlaying = useMemo(
     () =>
-      upcoming === null
-        ? null
-        : mergeNights(upcoming, nights, nightAsGame).filter(
-            (g) => gameDateKey(g.startsAt, g.timezone) >= todayKey,
-          ),
-    [upcoming, nights, todayKey],
+      nights.filter((n) => n.isHost && !n.cancelled && inKeepPlayingWindow(n.endsAt, n.timezone)),
+    [nights],
   );
 
   const openGame = (g: MyGame) =>
@@ -198,6 +213,24 @@ export default function HomeScreen() {
     >
       {header}
       <NeedsYouStack needs={needs} />
+      {keepPlaying.map((n) => (
+        <Card key={n.clubId} style={styles.keepPlaying}>
+          <View testID="keep-playing-home" style={styles.keepPlayingText}>
+            <Text style={styles.keepPlayingTitle}>Keep playing?</Text>
+            <Text style={styles.muted}>
+              {`Turn ${n.title} into a group, so you can plan the next game with the same people.`}
+            </Text>
+          </View>
+          <Button
+            variant="secondary"
+            big={false}
+            onPress={() => router.push(`/e/${n.linkToken}`)}
+            accessibilityLabel={`Keep playing: ${n.title}`}
+          >
+            Make it a group
+          </Button>
+        </Card>
+      ))}
       {body}
     </Screen>
   );
@@ -219,6 +252,9 @@ const styles = StyleSheet.create({
   calendarPressed: { backgroundColor: colors.neutral[300] },
   calendarText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.text },
   errorBlock: { gap: 8, alignItems: 'flex-start' },
+  keepPlaying: { padding: 16, gap: 10, alignItems: 'flex-start' },
+  keepPlayingText: { gap: 4 },
+  keepPlayingTitle: { fontFamily: type.bodyBold, fontSize: 19, color: colors.text },
   muted: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted },
   empty: { alignItems: 'center', gap: 12, paddingTop: 48 },
   emptyTitle: { fontFamily: type.heading, fontSize: 28, lineHeight: 34, color: colors.text, marginTop: 12 },

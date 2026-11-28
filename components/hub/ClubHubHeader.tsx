@@ -5,6 +5,7 @@ import { Text } from '../Text';
 import { ChevronLeftIcon, SettingsIcon, ShareIcon } from '../icons';
 import SectionButtons from './SectionButtons';
 import { hubSections, shareClubCode, type HubSection } from '../../lib/club-hub';
+import { shareGroupLink } from '../../lib/group-link';
 import type { Club } from '../../lib/clubs';
 import { colors, layout, radius, type } from '../../lib/theme';
 
@@ -13,14 +14,16 @@ const COPIED_MS = 2000;
 /**
  * The group screen's header (design drift fixes §2.3, docs/design/
  * drift-fixes/club.png): on the page background, not a dark cover. Back,
- * the group's name in DM Serif Display, a share button (the group code goes
- * out through the share sheet, so there's no "Group code" line here), and
+ * the group's name in DM Serif Display, a share button (the join link,
+ * /j/<token>, goes out through the share sheet; the group code when the link
+ * is off or unknown, so there's no "Group code" line here), and
  * the settings gear for hosts. Under the name, how many members it has.
  * Then the Board / Games / Photos / Members tabs with an ink underline.
  */
 export default function ClubHubHeader({
   club,
   memberCount,
+  joinToken = null,
   canManage,
   active,
   onBack,
@@ -29,6 +32,8 @@ export default function ClubHubHeader({
 }: {
   club: Club;
   memberCount: number | null;
+  /** The group's join-link token while the link is on; null shares the group code. */
+  joinToken?: string | null;
   canManage: boolean;
   active: HubSection;
   onBack: () => void;
@@ -49,7 +54,9 @@ export default function ClubHubHeader({
   }, []);
 
   async function onShare() {
-    const result = await shareClubCode(club.name, club.code);
+    const result = joinToken
+      ? await shareGroupLink(club.name, joinToken)
+      : await shareClubCode(club.name, club.code);
     if (!mounted.current || result !== 'copied') return;
     if (copiedTimer.current) clearTimeout(copiedTimer.current);
     setCopied(true);

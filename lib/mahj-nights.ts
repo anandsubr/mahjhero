@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform, Share } from 'react-native';
 import { supabase } from './supabase';
+import { sendClubInviteEmail } from './clubs';
 import type { MyGame } from './my-games';
 
 /**
@@ -45,7 +46,15 @@ export type EventPage = {
     can_teach: boolean;
     brings_set: boolean;
     has_card: boolean;
+    /** Tapped "Want a regular game?" (batch 3). */
+    wants_more?: boolean;
   } | null;
+  /** The night has ended (batch 3). */
+  night_over?: boolean;
+  /** The host turned the night into a group (Keep playing?). */
+  converted?: boolean;
+  /** That group's name, once converted; null before. */
+  group_name?: string | null;
   /** This guest's suggested table, once they've said yes. */
   my_table?: number;
   // guest and host
@@ -63,6 +72,10 @@ export type EventPage = {
   guest_sets?: number;
   card_count?: number;
   rsvps?: HostRsvp[];
+  /** Keep playing? window: from 8am the morning after, for 14 days, while not converted. */
+  keep_playing?: boolean;
+  /** First names of guests who asked for a regular game, in the order they asked. */
+  wants_more_names?: string[];
 };
 
 export type HostRsvp = {
@@ -215,6 +228,119 @@ export function rsvpErrorMessage(code: string): string {
     default:
       return 'Could not save your RSVP. Try again.';
   }
+}
+
+/**
+ * "Want a regular game?" (batch 3): tells the host this guest would like to
+ * keep playing. Works by RSVP secret or, signed in, by account.
+ */
+export async function askForRegularGame(
+  token: string,
+  secret: string | null,
+): Promise<{ error: string | null }> {
+  try {
+    const { error } = await supabase.functions.invoke('mahj-night', {
+      method: 'POST',
+      body: { action: 'wants_more', token, ...(secret ? { secret } : {}) },
+    });
+    if (error) {
+      console.error('askForRegularGame failed', error);
+      return { error: 'Could not send that. Try again.' };
+    }
+    return { error: null };
+  } catch (cause) {
+    console.error('askForRegularGame failed', cause);
+    return { error: 'Could not send that. Try again.' };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Keep playing? (batch 3): the night becomes a group
+// ---------------------------------------------------------------------------
+
+/**
+ * Turns the night into a real group, then sends the email invite for each
+ * yes guest without an account (send-club-invite, one per invite). A failed
+ * invite email doesn't undo the group; it's reported in `unsent`.
+ */
+export async function convertNightToGroup(
+  clubId: string,
+  name: string,
+  rhythm: string,
+): Promise<{ clubId: string | null; unsent: number; error: string | null }> {
+  const { data, error } = await supabase.rpc('convert_night_to_group', {
+    target_club: clubId,
+    group_name: name.trim(),
+    group_rhythm: rhythm.trim(),
+  });
+  if (error || !data) {
+    console.error('convertNightToGroup failed', error);
+    return { clubId: null, unsent: 0, error: convertErrorMessage(error?.message ?? '') };
+  }
+  const result = data as { club_id: string; invite_ids: string[] | null };
+  const sends = await Promise.all((result.invite_ids ?? []).map((id) => sendClubInviteEmail(id)));
+  return { clubId: result.club_id, unsent: sends.filter((r) => r.error).length, error: null };
+}
+
+function convertErrorMessage(message: string): string {
+  if (message.includes('already a group')) return 'This night is already a group.';
+  if (message.includes('not ended')) return 'You can do this once the night is over.';
+  if (message.includes('name is required')) return 'Give the group a name.';
+  return 'Could not make the group. Try again.';
+}
+
+/** The UTC instant of a wall-clock time on a date (YYYY-MM-DD) in a timezone. */
+function zonedInstant(dateKey: string, hour: number, timezone: string): Date {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const wall = Date.UTC(y, m - 1, d, hour);
+  const offsetAt = (t: number) => {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone, hourCycle: 'h23',
+      year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', second: 'numeric',
+    }).formatToParts(new Date(t));
+    const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+    const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), get('hour'), get('minute'), get('second'));
+    return asUtc - t;
+  };
+  // Twice, so a DST change between the guess and the answer settles.
+  let t = wall - offsetAt(wall);
+  t = wall - offsetAt(t);
+  return new Date(t);
+}
+
+/** 8am, in the night's own timezone, on the morning after it ends. */
+export function nightMorningAfter(endsAt: string, timezone: string): Date {
+  const endKey = new Intl.DateTimeFormat('en-CA', {
+    timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date(endsAt));
+  const [y, m, d] = endKey.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m - 1, d + 1));
+  return zonedInstant(next.toISOString().slice(0, 10), 8, timezone);
+}
+
+const KEEP_PLAYING_DAYS = 14;
+
+/**
+ * Whether a night is in its Keep playing? window: from 8am the morning
+ * after, for 14 days. The same rule as event_page's keep_playing; whether
+ * it's already a group is the caller's to check.
+ */
+export function inKeepPlayingWindow(endsAt: string, timezone: string, now: Date = new Date()): boolean {
+  const opens = nightMorningAfter(endsAt, timezone).getTime();
+  return now.getTime() >= opens && now.getTime() < opens + KEEP_PLAYING_DAYS * 86_400_000;
+}
+
+/** "Gus and Yara want a regular game" from the names that asked. */
+export function wantsMoreLine(names: string[]): string | null {
+  const clean = names.map((n) => n.trim()).filter(Boolean);
+  if (clean.length === 0) return null;
+  if (clean.length === 1) return `${clean[0]} wants a regular game`;
+  const who =
+    clean.length === 2
+      ? `${clean[0]} and ${clean[1]}`
+      : `${clean.slice(0, -1).join(', ')} and ${clean[clean.length - 1]}`;
+  return `${who} want a regular game`;
 }
 
 // ---------------------------------------------------------------------------

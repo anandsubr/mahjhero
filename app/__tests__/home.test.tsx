@@ -181,6 +181,36 @@ describe('HomeScreen (the Games tab)', () => {
     expect(screen.getByText('Hosting')).toBeTruthy();
   });
 
+  it('prompts Keep playing? for a night I hosted, the morning after, and not as a game', async () => {
+    fetchMyGames.mockResolvedValue([GAME]);
+    // Ended at 10pm New York time two days ago: past 8am the morning after.
+    const ended = new Date(Date.now() - 2 * 86_400_000);
+    myNights = [
+      {
+        ...NIGHT,
+        isHost: true,
+        rsvpStatus: null,
+        startsAt: new Date(ended.getTime() - 3 * 3_600_000).toISOString(),
+        endsAt: ended.toISOString(),
+      },
+    ];
+    render(<HomeScreen />);
+    expect(await screen.findByText('Keep playing?')).toBeTruthy();
+    expect(screen.getByText(/Turn Friday Mahj into a group/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Friday Mahj/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep playing: Friday Mahj' }));
+    expect(push).toHaveBeenCalledWith('/e/tok_night');
+  });
+
+  it('does not prompt Keep playing? for an upcoming night, or one I only went to', async () => {
+    fetchMyGames.mockResolvedValue([]);
+    const ended = new Date(Date.now() - 2 * 86_400_000).toISOString();
+    myNights = [{ ...NIGHT, isHost: true, rsvpStatus: null }, { ...NIGHT, clubId: 'n2', endsAt: ended }];
+    render(<HomeScreen />);
+    expect(await screen.findByText('Friday Mahj')).toBeTruthy();
+    expect(screen.queryByText('Keep playing?')).toBeNull();
+  });
+
   it('shows "No games yet" to a member of a group with nothing upcoming', async () => {
     fetchMyGames.mockResolvedValue([]);
     render(<HomeScreen />);

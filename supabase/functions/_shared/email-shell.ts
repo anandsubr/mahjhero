@@ -6,6 +6,14 @@ import type { Body } from './email-types.ts';
  * all go straight into an HTML document. Everything interpolated below goes
  * through this first.
  */
+/** The footer line on member emails. */
+export const HOST_PROMO = "Want to host your own mahj night? It's free.";
+
+/** Where it links, tagged so the create flow can count where hosts came from. */
+export function hostPromoUrl(appUrl: string, src = 'member_email'): string {
+  return `${appUrl.replace(/\/+$/, '')}/nights/new?src=${encodeURIComponent(src)}`;
+}
+
 export function escapeHtml(value: string): string {
   return value
     .replace(/&/g, '&amp;')
@@ -31,6 +39,7 @@ export function renderShell(
   body: Body,
   clubName: string,
   settingsUrl: string,
+  promoUrl?: string,
 ): string {
   const paragraphs = body.paragraphs
     .map(
@@ -48,6 +57,14 @@ export function renderShell(
        </table>`
     : '';
 
+  // Member emails only (pivot batch 3): one quiet line inviting them to host.
+  const promo = promoUrl
+    ? `
+        <p style="margin:16px 0 0;font-size:13px;line-height:20px;color:${brand.muted};">
+          ${escapeHtml(HOST_PROMO)} <a href="${escapeHtml(promoUrl)}" style="color:${brand.accentDark};">Start one</a>
+        </p>`
+    : '';
+
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:${brand.bg};padding:24px 0;">
   <tr><td align="center">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="600" style="width:600px;max-width:100%;background:${brand.surface};border-radius:16px;padding:32px;">
@@ -63,7 +80,7 @@ export function renderShell(
         </p>
         <p style="margin:8px 0 0;font-size:13px;line-height:20px;color:${brand.muted};">
           <a href="${escapeHtml(settingsUrl)}" style="color:${brand.accentDark};">Notification settings</a>
-        </p>
+        </p>${promo}
       </td></tr>
     </table>
   </td></tr>

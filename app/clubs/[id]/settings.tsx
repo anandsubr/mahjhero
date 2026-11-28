@@ -5,9 +5,11 @@ import { Text } from '../../../components/Text';
 import Button from '../../../components/Button';
 import CompactHeader from '../../../components/CompactHeader';
 import ErrorBanner from '../../../components/ErrorBanner';
+import { ConfirmSheet } from '../../../components/GameForm';
 import ClubCodeField from '../../../components/home/ClubCodeField';
 import ClubCover from '../../../components/hub/ClubCover';
 import Screen from '../../../components/Screen';
+import TextField from '../../../components/TextField';
 import Toggle from '../../../components/Toggle';
 import { pickImages } from '../../../lib/attachments';
 import {
@@ -27,13 +29,30 @@ import {
   type Club,
   type ClubRole,
 } from '../../../lib/clubs';
+import {
+  AREA_MAX,
+  copyGroupLink,
+  fetchGroupLinkSettings,
+  setClubArea,
+  setLinkRequiresApproval,
+  shareGroupLink,
+  type GroupLinkSettings,
+} from '../../../lib/group-link';
+import { resetNightLink, setNightLinkEnabled } from '../../../lib/mahj-nights';
 import { useSession } from '../../../lib/session';
 import { colors, radius, space, type } from '../../../lib/theme';
 
 type State =
   | { status: 'loading' }
   | { status: 'failed' }
-  | { status: 'ready'; club: Club; role: ClubRole | null; coverUrl: string | null };
+  | {
+      status: 'ready';
+      club: Club;
+      role: ClubRole | null;
+      coverUrl: string | null;
+      /** The join link (pivot batch 3); null if it could not be read. */
+      link: GroupLinkSettings | null;
+    };
 
 /**
  * The group header no longer shows a cover (design drift fixes §2.3: group
@@ -43,9 +62,9 @@ type State =
 const SHOW_COVER = false;
 
 /**
- * Club settings (organizers only): the cover photo and colour, the club
- * code, the invite-only default for new games, and links to Venues and
- * Import a roster. Reached from the hub header's gear; everyone else is
+ * Club settings (organizers only): the invite link (share, approval, on/off,
+ * reset, area), the cover photo and colour, the club code, the invite-only
+ * default for new games, and links to Venues and Import a roster. Reached from the hub header's gear; everyone else is
  * sent to the hub's Games section.
  *
  * The hub layout (app/clubs/[id]/(hub)/_layout.tsx) reloads its club when
@@ -86,7 +105,11 @@ export default function ClubSettingsScreen() {
     async (background: boolean): Promise<boolean> => {
       if (!id || !userId) return true;
       const seq = ++loadSeq.current;
-      const [club, roles] = await Promise.all([fetchClub(id), fetchMyRoles(userId)]);
+      const [club, roles, link] = await Promise.all([
+        fetchClub(id),
+        fetchMyRoles(userId),
+        fetchGroupLinkSettings(id),
+      ]);
       if (seq !== loadSeq.current) return true;
       if (!club || !roles) {
         if (!background) setState({ status: 'failed' });
@@ -96,7 +119,7 @@ export default function ClubSettingsScreen() {
       const coverUrl = SHOW_COVER && club.cover_path ? await getClubCoverUrl(club.cover_path) : null;
       if (seq !== loadSeq.current) return true;
       const role = roles.find((r) => r.club_id === id)?.role ?? null;
-      setState({ status: 'ready', club, role, coverUrl });
+      setState({ status: 'ready', club, role, coverUrl, link });
       return true;
     },
     [id, userId],
@@ -153,7 +176,7 @@ export default function ClubSettingsScreen() {
     );
   }
 
-  const { club, role, coverUrl } = state;
+  const { club, role, coverUrl, link } = state;
   if (!role || !canInvite(role)) return <Redirect href={`/clubs/${id}/games`} />;
 
   // Functional, and a patch rather than a whole club: a code save or toggle
@@ -314,6 +337,21 @@ export default function ClubSettingsScreen() {
       </View>
       ) : null}
 
+      {link ? (
+        <InviteLinkSection
+          clubId={club.id}
+          clubName={club.name}
+          link={link}
+          onChange={(patch) =>
+            setState((prev) =>
+              prev.status === 'ready' && prev.link
+                ? { ...prev, link: { ...prev.link, ...patch } }
+                : prev,
+            )
+          }
+        />
+      ) : null}
+
       <View style={styles.section}>
         <View style={styles.codeRow}>
           <Text style={styles.codeText}>{`Group code: ${club.code}`}</Text>
@@ -414,6 +452,192 @@ export default function ClubSettingsScreen() {
 
       {error ? <ErrorBanner message={error} /> : null}
     </Screen>
+  );
+}
+
+/**
+ * The group's join link, /j/<token> (pivot batch 3): share or copy it, ask
+ * to approve new people, turn it off or replace it, and the area shown on
+ * the join page. Reset and on/off are the same RPCs a Mahj Night uses.
+ */
+function InviteLinkSection({
+  clubId,
+  clubName,
+  link,
+  onChange,
+}: {
+  clubId: string;
+  clubName: string;
+  link: GroupLinkSettings;
+  onChange: (patch: Partial<GroupLinkSettings>) => void;
+}) {
+  const [note, setNote] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [areaDraft, setAreaDraft] = useState(link.area);
+  const [areaSaving, setAreaSaving] = useState(false);
+  // Synchronous double-tap guard, as for the toggles above.
+  const busyRef = useRef(false);
+
+  async function run(action: () => Promise<boolean>, failure: string) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setLinkError(null);
+    try {
+      if (!(await action())) setLinkError(failure);
+    } finally {
+      busyRef.current = false;
+    }
+  }
+
+  async function onShare() {
+    const result = await shareGroupLink(clubName, link.link_token);
+    setNote(
+      result === 'copied'
+        ? 'Link copied. Paste it into a text.'
+        : result === 'failed'
+          ? 'Could not share. Try Copy link.'
+          : null,
+    );
+  }
+
+  async function onCopy() {
+    const ok = await copyGroupLink(link.link_token);
+    setNote(ok ? 'Link copied.' : 'Could not copy the link.');
+  }
+
+  function onToggleApproval(next: boolean) {
+    void run(async () => {
+      const ok = await setLinkRequiresApproval(clubId, next);
+      if (ok) onChange({ link_requires_approval: next });
+      return ok;
+    }, 'Could not change that setting. Try again.');
+  }
+
+  function onToggleEnabled() {
+    const next = !link.link_enabled;
+    void run(async () => {
+      const ok = await setNightLinkEnabled(clubId, next);
+      if (ok) onChange({ link_enabled: next });
+      return ok;
+    }, 'Could not change the link. Try again.');
+  }
+
+  function onReset() {
+    void run(async () => {
+      const fresh = await resetNightLink(clubId);
+      setConfirmReset(false);
+      if (fresh) {
+        onChange({ link_token: fresh });
+        setNote('New link ready. The old one no longer works.');
+      }
+      return !!fresh;
+    }, 'Could not reset the link. Try again.');
+  }
+
+  async function onSaveArea() {
+    if (busyRef.current) return;
+    setAreaSaving(true);
+    await run(async () => {
+      const ok = await setClubArea(clubId, areaDraft);
+      if (ok) {
+        const saved = areaDraft.trim();
+        setAreaDraft(saved);
+        onChange({ area: saved });
+      }
+      return ok;
+    }, 'Could not save the area. Try again.');
+    setAreaSaving(false);
+  }
+
+  const areaChanged = areaDraft.trim() !== link.area;
+
+  return (
+    <View style={styles.section} testID="invite-link-settings">
+      <Text style={styles.sectionTitle} accessibilityRole="header">
+        Invite link
+      </Text>
+      <Text style={styles.help}>
+        {!link.link_enabled
+          ? 'The link is off. Nobody can join with it until you turn it back on.'
+          : link.link_requires_approval
+            ? "Anyone with this link can ask to join. You'll see their request in Members."
+            : 'Anyone with this link can join the group.'}
+      </Text>
+      {link.link_enabled ? (
+        <View style={styles.coverButtons}>
+          <Button variant="secondary" big={false} onPress={onShare} accessibilityLabel="Share link">
+            Share link
+          </Button>
+          <Button variant="secondary" big={false} onPress={onCopy} accessibilityLabel="Copy link">
+            Copy link
+          </Button>
+        </View>
+      ) : null}
+      {note ? (
+        <Text style={styles.help} accessibilityLiveRegion="polite">
+          {note}
+        </Text>
+      ) : null}
+      <View style={styles.gameModeRow}>
+        <Text style={[styles.help, styles.flex]}>Ask me before people join</Text>
+        <Toggle
+          value={link.link_requires_approval}
+          onValueChange={onToggleApproval}
+          accessibilityLabel="Ask me before people join"
+        />
+      </View>
+      <View style={styles.coverButtons}>
+        <Button
+          variant="ghost"
+          big={false}
+          onPress={onToggleEnabled}
+          accessibilityLabel={link.link_enabled ? 'Turn off link' : 'Turn link back on'}
+        >
+          {link.link_enabled ? 'Turn off link' : 'Turn link back on'}
+        </Button>
+        <Button
+          variant="ghost"
+          big={false}
+          onPress={() => setConfirmReset(true)}
+          accessibilityLabel="Reset link"
+        >
+          Reset link
+        </Button>
+      </View>
+      <TextField
+        label="Area (optional)"
+        value={areaDraft}
+        onChangeText={setAreaDraft}
+        placeholder="e.g. Suwanee"
+        maxLength={AREA_MAX}
+        accessibilityLabel="Area"
+      />
+      <Text style={styles.help}>Shown on the invite page so people know where you play.</Text>
+      {areaChanged ? (
+        <Button
+          variant="secondary"
+          big={false}
+          onPress={onSaveArea}
+          disabled={areaSaving}
+          loading={areaSaving}
+          accessibilityLabel="Save area"
+        >
+          Save area
+        </Button>
+      ) : null}
+      {linkError ? <ErrorBanner message={linkError} /> : null}
+      {confirmReset ? (
+        <ConfirmSheet
+          title="Reset the link?"
+          body="The old link stops working. Everyone already in the group stays in, but you'll need to send the new link again."
+          confirmLabel="Reset link"
+          cancelLabel="Keep this link"
+          onConfirm={onReset}
+          onCancel={() => setConfirmReset(false)}
+        />
+      ) : null}
+    </View>
   );
 }
 

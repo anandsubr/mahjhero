@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../Text';
 import Button from '../Button';
 import { ConfirmSheet } from '../GameForm';
+import KeepPlayingSheet from './KeepPlayingSheet';
 import {
   copyEventLink,
   resetNightLink,
@@ -10,6 +11,7 @@ import {
   setRsvpTable,
   setsWarning,
   shareEventLink,
+  wantsMoreLine,
   type EventPage,
   type HostRsvp,
   type StoredRsvpStatus,
@@ -45,6 +47,7 @@ export default function HostPanel({
   onEdit,
   onOpenGame,
   onLinkChanged,
+  onOpenGroup,
 }: {
   page: EventPage;
   token: string;
@@ -52,9 +55,12 @@ export default function HostPanel({
   onEdit: () => void;
   onOpenGame: () => void;
   onLinkChanged: (nextToken: string | null) => void;
+  /** Opens the group this night became (Keep playing?), by its id. */
+  onOpenGroup: (groupId: string) => void;
 }) {
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [keepPlaying, setKeepPlaying] = useState(false);
   const [busy, setBusy] = useState(false);
   const rsvps = page.rsvps ?? [];
   const enabled = page.link_enabled !== false;
@@ -62,6 +68,8 @@ export default function HostPanel({
   const guestSets = page.guest_sets ?? 0;
   const sets = hostSets + guestSets;
   const warning = setsWarning(page.going_count, page.tables, sets);
+  const offerKeepPlaying = page.keep_playing === true && !page.converted && !!page.club_id;
+  const askedLine = wantsMoreLine(page.wants_more_names ?? []);
 
   async function onShare() {
     const result = await shareEventLink(page.title, token);
@@ -91,6 +99,38 @@ export default function HostPanel({
 
   return (
     <View style={styles.wrap} testID="host-panel">
+      {offerKeepPlaying ? (
+        <View style={styles.card} testID="keep-playing">
+          <Text style={styles.heading} accessibilityRole="header">
+            Keep playing?
+          </Text>
+          {askedLine ? <Text style={styles.asked}>{askedLine}</Text> : null}
+          <Text style={styles.body}>
+            Turn this night into a group, so you can plan the next game with the same people.
+          </Text>
+          <Button block onPress={() => setKeepPlaying(true)} accessibilityLabel="Make it a group">
+            Make it a group
+          </Button>
+        </View>
+      ) : null}
+
+      {page.converted && page.club_id ? (
+        <View style={styles.card} testID="night-converted">
+          <Text style={styles.heading} accessibilityRole="header">
+            {page.group_name ? `This night is now ${page.group_name}` : 'This night is now a group'}
+          </Text>
+          <Text style={styles.body}>Plan the next game and message everyone from the group.</Text>
+          <Button
+            variant="secondary"
+            big={false}
+            onPress={() => page.club_id && onOpenGroup(page.club_id)}
+            accessibilityLabel="Open the group"
+          >
+            Open the group
+          </Button>
+        </View>
+      ) : null}
+
       <View style={styles.card}>
         <Text style={styles.heading} accessibilityRole="header">
           {created ? 'Your night is ready' : 'Invite people'}
@@ -102,7 +142,13 @@ export default function HostPanel({
         </Text>
         {enabled ? (
           <View style={styles.row}>
-            <Button big={false} onPress={onShare} accessibilityLabel="Share link">
+            {/* Keep playing? takes the screen's one primary action while it shows. */}
+            <Button
+              variant={offerKeepPlaying ? 'secondary' : 'primary'}
+              big={false}
+              onPress={onShare}
+              accessibilityLabel="Share link"
+            >
               Share link
             </Button>
             <Button variant="secondary" big={false} onPress={onCopy} accessibilityLabel="Copy link">
@@ -183,6 +229,18 @@ export default function HostPanel({
         </Button>
       </View>
 
+      {keepPlaying && page.club_id ? (
+        <KeepPlayingSheet
+          clubId={page.club_id}
+          title={page.title}
+          onClose={() => setKeepPlaying(false)}
+          onDone={(groupId) => {
+            setKeepPlaying(false);
+            onOpenGroup(groupId);
+          }}
+        />
+      ) : null}
+
       {confirmReset ? (
         <ConfirmSheet
           title="Reset the link?"
@@ -201,6 +259,7 @@ const styles = StyleSheet.create({
   wrap: { gap: 14 },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 10 },
   heading: { fontFamily: type.heading, fontSize: 22, color: colors.text },
+  asked: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.text },
   body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   group: { gap: 6, paddingTop: 4 },

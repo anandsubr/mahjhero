@@ -157,9 +157,12 @@ export default function RsvpForm({
             {error}
           </Text>
         ) : null}
-        <Button variant="secondary" big={false} onPress={() => setEditing(true)} accessibilityLabel="Change your RSVP">
-          Change
-        </Button>
+        {/* After the night there's nothing left to change. */}
+        {page.night_over ? null : (
+          <Button variant="secondary" big={false} onPress={() => setEditing(true)} accessibilityLabel="Change your RSVP">
+            Change
+          </Button>
+        )}
       </View>
     );
   }

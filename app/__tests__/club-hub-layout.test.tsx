@@ -51,6 +51,17 @@ vi.mock('../../lib/club-cover', () => ({
   getClubCoverUrl: (...args: unknown[]) => getClubCoverUrl(...args),
 }));
 
+const fetchGroupLinkSettings = vi.fn();
+const shareGroupLink = vi.fn();
+vi.mock('../../lib/group-link', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/group-link')>();
+  return {
+    ...actual,
+    fetchGroupLinkSettings: (...args: unknown[]) => fetchGroupLinkSettings(...args),
+    shareGroupLink: (...args: unknown[]) => shareGroupLink(...args),
+  };
+});
+
 import ClubHubLayout from '../clubs/[id]/(hub)/_layout';
 import ClubIndex from '../clubs/[id]/index';
 import { useClubHub } from '../../components/hub/ClubHubContext';
@@ -77,6 +88,13 @@ const CLUB = {
   cover_color: 'accent2_800' as const,
 };
 
+const LINK = {
+  link_token: 'tok_abcdefghijklmnopqrstuvwx',
+  link_enabled: true,
+  link_requires_approval: false,
+  area: '',
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
   slot.impl = null;
@@ -86,6 +104,8 @@ beforeEach(() => {
   fetchMyRoles.mockResolvedValue([{ club_id: 'c1', role: 'member' }]);
   fetchMemberCount.mockResolvedValue(7);
   getClubCoverUrl.mockResolvedValue(null);
+  fetchGroupLinkSettings.mockResolvedValue(LINK);
+  shareGroupLink.mockResolvedValue('shared');
 });
 
 describe('club hub layout', () => {
@@ -120,6 +140,20 @@ describe('club hub layout', () => {
     expect(replace).toHaveBeenCalledWith('/clubs/c1/board');
     fireEvent.click(screen.getByLabelText('Back to home'));
     expect(replace).toHaveBeenCalledWith('/home');
+  });
+
+  it("shares the group's join link from the header while it is on", async () => {
+    render(<ClubHubLayout />);
+    fireEvent.click(await screen.findByLabelText('Invite people to this group'));
+    expect(fetchGroupLinkSettings).toHaveBeenCalledWith('c1');
+    expect(shareGroupLink).toHaveBeenCalledWith('Riverside Mah Jongg', LINK.link_token);
+  });
+
+  it('keeps the hub, sharing the code, when the link is off or unreadable', async () => {
+    fetchGroupLinkSettings.mockResolvedValue(null);
+    render(<ClubHubLayout />);
+    fireEvent.click(await screen.findByLabelText('Invite people to this group'));
+    expect(shareGroupLink).not.toHaveBeenCalled();
   });
 
   it('loads the member count with the club and shows it in the header', async () => {

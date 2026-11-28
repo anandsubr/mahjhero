@@ -30,6 +30,7 @@ import type { Club, ClubInvite, ClubMember, ClubRole } from '../lib/clubs';
 import { isValidEmail } from '../lib/auth';
 import { GENERIC_ERROR } from '../lib/constants';
 import { addFriend, fetchFriends } from '../lib/friends';
+import { answerJoinRequest, fetchJoinRequests, type JoinRequest } from '../lib/group-link';
 import { filterMembers, memberName, orderMembers } from '../lib/members';
 import { createGroupThread } from '../lib/messages';
 import { useSession } from '../lib/session';
@@ -110,17 +111,26 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
   // Disables just the one row's icons mid-delete, not the whole screen --
   // deleting one invite has no bearing on any other row.
   const [deletingInviteId, setDeletingInviteId] = useState<string | null>(null);
+  // Join-link requests (pivot batch 3), organizers only. A failed load
+  // keeps what we had rather than hiding the roster.
+  const [requests, setRequests] = useState<JoinRequest[]>([]);
+  const [answeringId, setAnsweringId] = useState<string | null>(null);
+  const answeringRef = useRef(false);
+  const [requestError, setRequestError] = useState<string | null>(null);
   const loadingRef = useRef(false);
   const personActions = usePersonActions();
+  const organizer = role ? canInvite(role) : false;
 
   const load = useCallback(async () => {
     if (!club.id || loadingRef.current) return;
     loadingRef.current = true;
-    const [r, i, f] = await Promise.all([
+    const [r, i, f, q] = await Promise.all([
       fetchRoster(club.id),
       fetchPendingInvites(club.id),
       fetchFriends(),
+      organizer ? fetchJoinRequests(club.id) : Promise.resolve([] as JoinRequest[]),
     ]);
+    if (q !== null) setRequests(q);
     // `i` is null only on a real failure. A plain member gets `[]` --
     // `club_invites_select_organizer` filters them out -- which is the
     // right answer, not an error.
@@ -137,7 +147,7 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
     if (f !== null) setFriendIds(new Set(f.map((friend) => friend.profile_id)));
     setReady(true);
     loadingRef.current = false;
-  }, [club.id]);
+  }, [club.id, organizer]);
 
   useEffect(() => {
     void load();
@@ -148,7 +158,22 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
   // pattern ClubBoard and ClubLeaderboard use.
   useImperativeHandle(ref, () => ({ reload: load }), [load]);
 
-  const mayInvite = role ? canInvite(role) : false;
+  const mayInvite = organizer;
+
+  async function onAnswerRequest(request: JoinRequest, approve: boolean) {
+    if (answeringRef.current) return;
+    answeringRef.current = true;
+    setAnsweringId(request.profile_id);
+    setRequestError(null);
+    const ok = await answerJoinRequest(club.id, request.profile_id, approve);
+    answeringRef.current = false;
+    setAnsweringId(null);
+    if (!ok) {
+      setRequestError(GENERIC_ERROR);
+      return;
+    }
+    await load();
+  }
 
   async function onInvite() {
     if (!isValidEmail(inviteEmail.trim())) {
@@ -279,6 +304,47 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
             They appear under Invited until each person joins.
           </Text>
         </Card>
+      ) : null}
+
+      {mayInvite && requests.length > 0 ? (
+        <View style={styles.requests} testID="join-requests">
+          <Text style={styles.requestsTitle} accessibilityRole="header">
+            Requests
+          </Text>
+          <Text style={styles.help}>These people asked to join.</Text>
+          {requests.map((request) => {
+            const busy = answeringId === request.profile_id;
+            return (
+              <View key={request.profile_id} style={styles.requestRow}>
+                <Text style={styles.memberName} numberOfLines={1}>
+                  {request.display_name}
+                </Text>
+                <View style={styles.requestActions}>
+                  <Button
+                    variant="secondary"
+                    big={false}
+                    onPress={() => onAnswerRequest(request, true)}
+                    disabled={answeringId !== null}
+                    loading={busy}
+                    accessibilityLabel={`Approve ${request.display_name}`}
+                  >
+                    Approve
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    big={false}
+                    onPress={() => onAnswerRequest(request, false)}
+                    disabled={answeringId !== null}
+                    accessibilityLabel={`Decline ${request.display_name}`}
+                  >
+                    Decline
+                  </Button>
+                </View>
+              </View>
+            );
+          })}
+          {requestError ? <ErrorBanner message={requestError} /> : null}
+        </View>
       ) : null}
 
       <View style={styles.topRow}>
@@ -458,6 +524,16 @@ const styles = StyleSheet.create({
     gap: space[4],
   },
   loading: { marginTop: space[6] },
+  requests: { gap: space[3] },
+  requestsTitle: { fontFamily: type.bodyBold, fontSize: type.size.body, color: colors.text },
+  requestRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[2],
+  },
+  requestActions: { flexDirection: 'row', alignItems: 'center', gap: space[2] },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
