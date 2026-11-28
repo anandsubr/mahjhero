@@ -39,7 +39,7 @@ describe('TableCard', () => {
     );
     expect(screen.getByText('Table 2')).toBeTruthy();
     expect(screen.getByText('Advanced')).toBeTruthy();
-    expect(screen.getByText('1/4 seated')).toBeTruthy();
+    expect(screen.getByText('1 of 4 seated')).toBeTruthy();
     // Assert that seats-free text is no longer rendered
     expect(screen.queryByText(/seats? free/)).toBeNull();
   });
@@ -130,7 +130,7 @@ describe('TableCard', () => {
       />,
     );
     expect(screen.getByText('Rounds')).toBeTruthy();
-    expect(screen.getByText('1 played')).toBeTruthy();
+    expect(screen.queryByText(/played/)).toBeNull();
     expect(screen.getByLabelText('Ravi K. won 8 points')).toBeTruthy();
   });
 

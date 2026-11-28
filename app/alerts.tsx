@@ -5,9 +5,9 @@ import { Text } from '../components/Text';
 import Card from '../components/Card';
 import CompactHeader from '../components/CompactHeader';
 import ErrorBanner from '../components/ErrorBanner';
+import ThreadAvatar from '../components/ThreadAvatar';
 import Screen from '../components/Screen';
 import { GENERIC_ERROR } from '../lib/constants';
-import { initialsFrom } from '../lib/dashboard';
 import { goBack } from '../lib/navigation';
 import {
   describeNotification,
@@ -161,9 +161,10 @@ function NotificationCard({ row }: { row: NotificationRow }) {
         style={styles.row}
         onPress={() => router.push(href)}
       >
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{initialsFrom(row.club_name)}</Text>
-        </View>
+        {/* The group's own tile, as its other screens show it: a filled
+            terracotta initials circle on every row broke the one-terracotta
+            rule (docs/design/RULES.md §2). */}
+        <ThreadAvatar kind="club" name={row.club_name} size={40} asTile clubId={row.club_id} tileSize="section" />
         <View style={styles.rowBody}>
           <Text style={styles.headline}>{headline}</Text>
           <Text style={styles.detail} numberOfLines={2}>
@@ -201,23 +202,6 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: space[3] },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    // accent[700], not the lighter accent[500]: this circle carries real
-    // text (club initials), which needs AA's 4.5:1, not a decorative fill's
-    // 3:1 -- the same reasoning components/ThreadRow.tsx's own initials
-    // avatars already follow. Pinned in lib/theme.test.ts.
-    backgroundColor: colors.accent[700],
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    fontFamily: type.bodyBold,
-    fontSize: type.size.helper,
-    color: colors.bg,
-  },
   rowBody: { flex: 1, minWidth: 0 },
   headline: {
     fontFamily: type.bodyBold,

@@ -149,5 +149,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   unblockPressed: { backgroundColor: colors.accent[100] },
-  unblockText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
+  unblockText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700] },
 });

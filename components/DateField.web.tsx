@@ -126,8 +126,8 @@ function formatChipDate(value: string): string {
 
 const chipStyle = {
   position: 'relative' as const,
-  height: 38,
-  paddingHorizontal: 14,
+  minHeight: 40,
+  paddingHorizontal: 12,
   borderRadius: radius.pill,
   backgroundColor: colors.bg,
   alignItems: 'center' as const,
@@ -136,7 +136,8 @@ const chipStyle = {
 
 const chipTextStyle = {
   fontFamily: type.bodySemiBold,
-  fontSize: 15,
+  fontSize: 16,
+  lineHeight: 20,
   color: colors.text,
 };
 

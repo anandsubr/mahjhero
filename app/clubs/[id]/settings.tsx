@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
     gap: space[3],
   },
   codeRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  codeText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
+  codeText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.text },
   codeEdit: { gap: 8 },
   flex: { flex: 1 },
 });

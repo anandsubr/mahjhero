@@ -12,7 +12,7 @@ import { Text, TextInput } from './Text';
 import Button from './Button';
 import Card from './Card';
 import ErrorBanner from './ErrorBanner';
-import Tag from './Tag';
+import { StatusLabel } from './Tag';
 import TextField from './TextField';
 import TipCard, { TipText } from './TipCard';
 import MemberRow from './hub/MemberRow';
@@ -399,7 +399,7 @@ const ClubMembers = forwardRef<ClubMembersHandle, Props>(function ClubMembers(
               <Card key={invite.id}>
                 <View style={styles.row}>
                   <Text style={styles.memberName}>{inviteLabel}</Text>
-                  <Tag>{invite.declined_at ? 'Declined' : 'Invited'}</Tag>
+                  <StatusLabel>{invite.declined_at ? 'Declined' : 'Invited'}</StatusLabel>
                 </View>
                 <View style={styles.inviteMetaRow}>
                   <Text style={styles.inviteMetaText} numberOfLines={1}>

@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   tileGlyph: {
     fontSize: 30,
     lineHeight: 34,
-    color: colors.bg,
+    color: colors.onDark,
   },
   heading: {
     fontFamily: type.heading,

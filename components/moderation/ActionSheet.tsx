@@ -153,11 +153,12 @@ export const sheetStyles = StyleSheet.create({
     backgroundColor: colors.neutral[400],
     marginBottom: 6,
   },
-  title: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
+  title: { fontFamily: type.bodyBold, fontSize: 17, lineHeight: 22, color: colors.text },
   cancel: { height: 44, alignItems: 'center', justifyContent: 'center' },
   cancelText: {
     fontFamily: type.bodyBold,
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.neutral[700],
   },
 });

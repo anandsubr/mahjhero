@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     // Two to a row: never let one long name widen its column.
     maxWidth: '50%',
     minWidth: 0,
-    height: 56,
+    height: 60,
     borderRadius: radius.md,
     flexDirection: 'row',
     alignItems: 'center',
@@ -464,7 +464,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 13 },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
   trophyBadge: {
     position: 'absolute',
     top: -5,
@@ -483,15 +483,15 @@ const styles = StyleSheet.create({
   seatText: { flex: 1, minWidth: 0 },
   name: {
     fontFamily: type.bodySemiBold,
-    fontSize: 15,
-    lineHeight: 19,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.text,
   },
   nameInvited: { color: colors.textMuted, fontStyle: 'italic' },
   secondary: {
     fontFamily: type.bodyRegular,
-    fontSize: 12,
-    lineHeight: 15,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.neutral[700],
   },
   empty: {
@@ -505,7 +505,8 @@ const styles = StyleSheet.create({
   calling: { borderColor: colors.accent[500] },
   emptyText: {
     fontFamily: type.bodySemiBold,
-    fontSize: 14,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.neutral[700],
   },
   callingText: { color: colors.accent[700] },

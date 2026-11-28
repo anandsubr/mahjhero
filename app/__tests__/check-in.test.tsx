@@ -1166,7 +1166,7 @@ describe('the open-seating door list', () => {
     render(<CheckInScreen />);
 
     const table = await screen.findByTestId('door-table-table-1');
-    expect(within(table).getByText('1/1 here')).toBeTruthy();
+    expect(within(table).getByText('1 of 1 here')).toBeTruthy();
     expect(screen.queryByTestId('door-everyone')).toBeNull();
     expect(screen.getByLabelText('Search players')).toBeTruthy();
     // A free game offers no Unpaid chip -- everyone would be in it.

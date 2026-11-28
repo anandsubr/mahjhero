@@ -21,7 +21,7 @@ export default function HeartPill({ count, hearted, busy, onPress }: Props) {
       accessibilityRole="button"
       accessibilityLabel={hearted ? 'Remove your heart' : 'Heart this post'}
       accessibilityState={{ disabled: busy, busy, selected: hearted }}
-      style={[styles.pill, hearted ? styles.pillOn : null]}
+      style={styles.pill}
     >
       <HeartIcon size={20} color={tint} filled={hearted} />
       <Text style={[styles.count, { color: tint }]}>{count}</Text>
@@ -41,6 +41,8 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: colors.surface,
   },
-  pillOn: { backgroundColor: colors.accent[200] },
-  count: { fontFamily: type.bodyBold, fontSize: 16 },
+  // On: the filled terracotta heart is the cue; the pill stays surface, so a
+  // feed of hearted posts doesn't become a column of blush fills
+  // (docs/design/RULES.md §3).
+  count: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
 });

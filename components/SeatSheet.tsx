@@ -250,20 +250,29 @@ const styles = StyleSheet.create({
   name: { fontFamily: type.heading, fontSize: 22, lineHeight: 26, color: colors.text },
   detail: {
     fontFamily: type.bodyRegular,
-    fontSize: 14,
-    color: colors.neutral[700],
+    fontSize: type.size.helper,
+    lineHeight: 20,
+    color: colors.textMuted,
     marginTop: 2,
   },
-  section: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
-  // Four fixed columns: each cell is a quarter of the row, with half the
-  // 8pt gap as padding on either side (the grid's negative margin takes the
-  // outer halves back), so a short last row keeps the same column widths.
-  pointsGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
-  chipCell: { width: '25%', paddingHorizontal: 4 },
+  section: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
+  // A segmented control (docs/design/RULES.md §3): four fixed columns in
+  // one surface track, so a short last row keeps the same column widths.
+  // Unpicked values sit flat on the track; the picked one is the raised
+  // selectedFill pill.
+  pointsGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: 4,
+    padding: 4,
+    borderRadius: radius.lg,
+    backgroundColor: colors.surface,
+  },
+  chipCell: { width: '25%', paddingHorizontal: 2 },
   chip: {
     height: 48,
     borderRadius: radius.pill,
-    backgroundColor: colors.surface,
+    backgroundColor: 'transparent',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -271,7 +280,8 @@ const styles = StyleSheet.create({
   chipText: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
   chipTextSelected: { color: colors.selectedText },
   primary: {
-    height: 52,
+    minHeight: 58,
+    paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
@@ -281,7 +291,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryDisabled: { backgroundColor: colors.neutral[400] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
+  primaryText: { fontFamily: type.bodyBold, fontSize: type.size.bodyLarge, color: colors.onPrimary, flexShrink: 1 },
   secondary: {
     height: 52,
     borderRadius: radius.pill,
@@ -291,7 +301,7 @@ const styles = StyleSheet.create({
   },
   secondaryPressed: { backgroundColor: colors.neutral[300] },
   dimmed: { opacity: 0.5 },
-  secondaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700] },
+  secondaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   cancel: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  cancelText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.neutral[700] },
+  cancelText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.neutral[700] },
 });

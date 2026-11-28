@@ -153,9 +153,9 @@ const styles = StyleSheet.create({
   intro: { gap: 8 },
   introText: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 22,
-    color: colors.neutral[700],
+    color: colors.textMuted,
     paddingHorizontal: 4,
   },
   preview: {
@@ -178,8 +178,8 @@ const styles = StyleSheet.create({
   previewPlaceholder: { color: colors.neutral[600] },
   previewRhythm: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 16,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
 });

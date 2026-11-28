@@ -278,7 +278,7 @@ export default function NotificationSettings() {
       {error ? <ErrorBanner message={error} /> : null}
       {saved && !dirty ? (
         <View style={styles.saved} accessibilityLiveRegion="polite">
-          <CheckIcon size={14} color={colors.accent2[700]} />
+          <CheckIcon size={16} color={colors.accent2[700]} />
           <Text style={styles.savedText}>Saved</Text>
         </View>
       ) : null}
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
-  savedText: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.accent2[700] },
+  savedText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent2[700] },
   error: {
     fontFamily: type.bodyRegular,
     fontSize: type.size.body,

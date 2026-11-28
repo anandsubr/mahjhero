@@ -392,7 +392,8 @@ describe('invited seat avatar clears AA', () => {
   });
 });
 
-// State indicators -- Toggle's and GameForm's on tracks, the notifications
+// State indicators -- formerly Toggle's and GameForm's on tracks (both ink
+// since the design drift fixes, docs/design/RULES.md §3), the notifications
 // radio ring and dot, TierPicker's selected pill -- are graphics whose fill
 // IS the state, so WCAG 1.4.11's 3:1 applies against the ground they sit on.
 // accentColor is 2.75:1 on bg; accent[600] is used instead. The knobs drawn

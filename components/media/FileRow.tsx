@@ -5,7 +5,7 @@ import { ConfirmSheet } from '../GameForm';
 import ReportSheet from '../moderation/ReportSheet';
 import { DownloadIcon, FileIcon, MoreHorizontalIcon } from '../icons';
 import { fileTypeLabel, formatBytes, type ClubMedia } from '../../lib/club-media';
-import { colors } from '../../lib/theme';
+import { colors, type as typeTokens } from '../../lib/theme';
 
 type Props = {
   file: ClubMedia;
@@ -33,9 +33,10 @@ export default function FileRow({ file, onOpen, canRemove, onRemove, canReport =
           accessibilityLabel={`Open ${file.fileName}`}
           style={styles.main}
         >
+          {/* The tile's old 9px type caption is gone (nothing under 16px);
+              the type leads the meta line instead. */}
           <View style={styles.tile}>
-            <FileIcon size={20} color={colors.accent[700]} />
-            <Text style={styles.tileLabel}>{type}</Text>
+            <FileIcon size={22} color={colors.accent[700]} />
           </View>
           <View style={styles.texts}>
             <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
@@ -129,10 +130,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tileLabel: { fontSize: 9, fontWeight: '800', color: colors.accent[700], marginTop: 1 },
   texts: { flex: 1, minWidth: 0 },
-  name: { fontSize: 15, fontWeight: '700', color: colors.text },
-  meta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
+  name: { fontFamily: typeTokens.bodyBold, fontSize: 16, lineHeight: 22, color: colors.text },
+  meta: { fontFamily: typeTokens.bodyRegular, fontSize: typeTokens.size.helper, lineHeight: 20, color: colors.textMuted, marginTop: 2 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   menu: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
   menuItem: {
@@ -145,5 +145,5 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.divider,
   },
-  menuText: { fontSize: 15, fontWeight: '700', color: colors.accent[700] },
+  menuText: { fontFamily: typeTokens.bodyBold, fontSize: 16, lineHeight: 20, color: colors.accent[700] },
 });

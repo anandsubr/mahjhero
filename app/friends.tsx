@@ -246,7 +246,7 @@ export default function FriendsScreen() {
                           busy && styles.dimmed,
                         ]}
                       >
-                        <PlusIcon size={14} color={colors.onPrimary} />
+                        <PlusIcon size={16} color={colors.text} />
                         <Text style={styles.addText}>Add</Text>
                       </Pressable>
                     </View>
@@ -283,9 +283,9 @@ const styles = StyleSheet.create({
   top: { gap: 4 },
   intro: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 22,
-    color: colors.neutral[700],
+    color: colors.textMuted,
     paddingHorizontal: 4,
     marginTop: 4,
   },
@@ -296,9 +296,9 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 6,
   },
-  sectionLabel: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text, paddingHorizontal: 6 },
-  sectionHeaderLabel: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
-  sectionCount: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.neutral[700] },
+  sectionLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text, paddingHorizontal: 6 },
+  sectionHeaderLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
+  sectionCount: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.textMuted },
   emptyCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -320,9 +320,9 @@ const styles = StyleSheet.create({
   emptyText: {
     flex: 1,
     fontFamily: type.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
   },
   personRow: {
     flexDirection: 'row',
@@ -340,10 +340,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 15 },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 16 },
   rowBody: { flex: 1, minWidth: 0 },
-  name: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
-  meta: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  name: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
+  meta: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 20, color: colors.textMuted },
   removeButton: {
     width: 40,
     height: 40,
@@ -356,13 +356,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    height: 36,
+    minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
-    backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
+    // Secondary, not terracotta: one per row would put a filled terracotta
+    // button on every line (docs/design/RULES.md §2).
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.divider,
   },
-  addButtonActive: { backgroundColor: colors.primaryPressed },
-  addText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.onPrimary },
+  addButtonActive: { backgroundColor: colors.neutral[300] },
+  addText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   dimmed: { opacity: 0.5 },
   search: {
     flexDirection: 'row',
@@ -383,8 +387,9 @@ const styles = StyleSheet.create({
   },
   peopleEmpty: {
     fontFamily: type.bodyRegular,
-    fontSize: 14,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
     paddingHorizontal: 6,
   },
 });

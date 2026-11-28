@@ -78,6 +78,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  signInText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  signInText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   pressed: { opacity: 0.8 },
 });

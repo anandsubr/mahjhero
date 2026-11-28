@@ -78,7 +78,7 @@ export default function ClubHubHeader({
             <ChevronLeftIcon size={26} color={colors.text} />
           </Pressable>
           <View style={styles.titleBlock}>
-            <Text style={styles.name} numberOfLines={1} accessibilityRole="header">
+            <Text style={styles.name} numberOfLines={2} accessibilityRole="header">
               {club.name}
             </Text>
             {subtitle ? (

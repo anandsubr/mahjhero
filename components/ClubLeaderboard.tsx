@@ -7,7 +7,7 @@ import { TrophyIcon } from './icons';
 import { fetchClubLeaderboard, type LeaderboardEntry } from '../lib/leaderboard';
 import { initialsFrom } from '../lib/dashboard';
 import { avatarColorsFor } from '../lib/friends';
-import { colors, radius, space, type } from '../lib/theme';
+import { colors, radius, shadow, space, type } from '../lib/theme';
 
 export type ClubLeaderboardHandle = {
   /** Refetches the entries -- what HubSection's pull-to-refresh calls. */
@@ -91,7 +91,7 @@ const ClubLeaderboard = forwardRef<ClubLeaderboardHandle, Props>(
                   testID={isMe ? 'leaderboard-row-mine' : undefined}
                 >
                   <View style={[styles.rank, podium && styles.rankPodium]}>
-                    {index === 0 ? <TrophyIcon size={12} color={colors.onDark} /> : null}
+                    {index === 0 ? <TrophyIcon size={14} color={colors.accent[700]} /> : null}
                     <Text style={[styles.rankText, podium && styles.rankTextPodium]}>
                       {index + 1}
                     </Text>
@@ -135,20 +135,24 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 16,
   },
-  rowMine: { backgroundColor: colors.accent[100] },
+  // Your own row: jade, like every other "yours" marker (RULES.md §4).
+  rowMine: { backgroundColor: colors.accent2[100] },
+  // Podium ranks are a raised neutral pill with an ink numeral, not a
+  // terracotta fill: three filled rust badges broke the one-terracotta-
+  // element rule (RULES.md §2). First place keeps a terracotta trophy mark.
   rank: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    minWidth: 32,
-    height: 26,
+    minWidth: 36,
+    height: 30,
     paddingHorizontal: 6,
     borderRadius: radius.pill,
   },
-  rankPodium: { backgroundColor: colors.accent[700] },
-  rankText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.neutral[700] },
-  rankTextPodium: { color: colors.onDark },
+  rankPodium: { backgroundColor: colors.selectedFill, ...shadow.sm },
+  rankText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.textMuted },
+  rankTextPodium: { color: colors.text },
   avatar: {
     width: 40,
     height: 40,
@@ -156,10 +160,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 15 },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 16 },
   rowBody: { flex: 1, minWidth: 0 },
-  name: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
-  meta: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  name: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.text },
+  meta: { fontFamily: type.bodyRegular, fontSize: type.size.helper, lineHeight: 20, color: colors.textMuted },
   points: { fontFamily: type.heading, fontSize: 20, color: colors.text },
   emptyCard: {
     flexDirection: 'row',
@@ -182,8 +186,8 @@ const styles = StyleSheet.create({
   emptyText: {
     flex: 1,
     fontFamily: type.bodyRegular,
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.neutral[700],
+    fontSize: type.size.helper,
+    lineHeight: 22,
+    color: colors.textMuted,
   },
 });

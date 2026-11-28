@@ -635,15 +635,15 @@ describe('the "Require check-in" toggle', () => {
     ).toBe('false');
   });
 
-  // State indicators use accent[600] (#c45f3b), not accentColor: the on
-  // track has to read at WCAG 1.4.11's 3:1 against the card behind it.
-  it('fills the on track with accent[600]', async () => {
+  // An "on" switch is ink (colors.text, #2a2321), not terracotta: the form's
+  // one terracotta fill is its primary action (docs/design/RULES.md §3).
+  it('fills the on track with ink', async () => {
     render(<NewEventScreen />);
     await screen.findByText('New game');
     const sw = screen.getByRole('switch', { name: 'Require check-in' });
     fireEvent.click(sw);
     expect(getComputedStyle(sw.lastElementChild as Element).backgroundColor).toBe(
-      'rgb(196, 95, 59)',
+      'rgb(42, 35, 33)',
     );
   });
 

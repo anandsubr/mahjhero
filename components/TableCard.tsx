@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import RoundLog, { type DisplayRound } from './RoundLog';
 import SeatGrid from './SeatGrid';
-import Tag from './Tag';
 import type { SeatOccupant, SkillTier } from '../lib/bookings';
 import { actorName } from '../lib/members';
 import { roundTotals } from '../lib/rounds';
@@ -74,7 +73,7 @@ type Props = {
 /**
  * One table: who is at it, how many seats are left, and the one way in --
  * drawn as the game-screen 2a handoff's table card: "Table 1" with its level
- * tag and "3/4 seated", the two-column seat grid, and the table's rounds
+ * label and "3 of 4 seated", the two-column seat grid, and the table's rounds
  * under a hairline.
  *
  * Tapping an empty seat books YOU, immediately — the common case is one
@@ -136,13 +135,17 @@ export default function TableCard({
         <View style={styles.labelRow}>
           <Text style={styles.label}>{table.label}</Text>
           {/*
-            The tier as a tag -- the word alone, which is what a screen
-            reader has always read here (SkillTierPips was aria-hidden).
+            The tier and "Needs a 4th" as plain labels, not chips
+            (docs/design/RULES.md §4): an 8px dot and the word. The word
+            alone is what a screen reader has always read here
+            (SkillTierPips was aria-hidden), so the dot is hidden.
           */}
-          <Tag variant="accent2" size="small">{TIER_LABELS[table.skill_tier]}</Tag>
-          {needsFourth ? <Tag size="small">Needs a 4th</Tag> : null}
+          <StatusLabel tone="muted">{TIER_LABELS[table.skill_tier]}</StatusLabel>
+          {needsFourth ? <StatusLabel tone="call">Needs a 4th</StatusLabel> : null}
         </View>
-        <Text style={styles.count}>{`${seatedCount}/${table.capacity} seated`}</Text>
+        <Text style={styles.count} numberOfLines={1}>
+          {`${seatedCount} of ${table.capacity} seated`}
+        </Text>
       </View>
 
       <SeatGrid
@@ -209,6 +212,22 @@ export default function TableCard({
   );
 }
 
+/** A row status: an 8px dot and a Figtree 600 16px word. `call` is the
+ *  table asking for a player (terracotta text, accent-700); `muted` the rest. */
+function StatusLabel({ tone, children }: { tone: 'muted' | 'call'; children: string }) {
+  return (
+    <View style={styles.status}>
+      <View
+        aria-hidden
+        style={[styles.dot, tone === 'call' ? styles.dotCall : styles.dotMuted]}
+      />
+      <Text style={[styles.statusText, tone === 'call' ? styles.textCall : styles.textMuted]}>
+        {children}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
@@ -237,16 +256,26 @@ const styles = StyleSheet.create({
   },
   count: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    color: colors.neutral[700],
+    fontSize: type.size.helper,
+    lineHeight: 20,
+    color: colors.textMuted,
+    flexShrink: 0,
   },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  dotMuted: { backgroundColor: colors.neutral[500] },
+  dotCall: { backgroundColor: colors.accent[600] },
+  statusText: { fontFamily: type.bodySemiBold, fontSize: type.size.helper, lineHeight: 20 },
+  textMuted: { color: colors.textMuted },
+  textCall: { color: colors.accent[700] },
   divider: {
     height: 1,
     backgroundColor: colors.divider,
   },
   help: {
     fontFamily: type.bodyRegular,
-    fontSize: 14,
+    fontSize: type.size.helper,
+    lineHeight: 20,
     color: colors.textMuted,
   },
   children: {

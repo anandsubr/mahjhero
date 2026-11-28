@@ -141,14 +141,14 @@ export default function DateField({
 const styles = StyleSheet.create({
   container: { flex: 1 },
   chip: {
-    height: 38,
-    paddingHorizontal: 14,
+    minHeight: 40,
+    paddingHorizontal: 12,
     borderRadius: radius.pill,
     backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chipText: { fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
+  chipText: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
   iosPicker: {
     // The library sizes itself; this only stops it from stretching past its
     // content width.

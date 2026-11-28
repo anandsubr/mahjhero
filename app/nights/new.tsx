@@ -298,7 +298,7 @@ export default function NewMahjNightScreen() {
           <ToggleRow
             icon={null}
             title="Beginners welcome"
-            helper="Shows a badge on the invite. The seating plan puts someone who can teach at each table."
+            helper="Shows Beginners welcome on the invite. The seating plan puts someone who can teach at each table."
             value={beginners}
             onValueChange={setBeginners}
           />
@@ -321,9 +321,9 @@ const styles = StyleSheet.create({
   groupLink: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700], paddingHorizontal: 4, minHeight: 44, paddingTop: 10 },
   introText: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
+    fontSize: 16,
     lineHeight: 22,
-    color: colors.neutral[700],
+    color: colors.textMuted,
     paddingHorizontal: 4,
   },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, padding: 14 },
@@ -339,5 +339,5 @@ const styles = StyleSheet.create({
   },
   themeSelected: { borderColor: colors.accent2[600] },
   themeArt: { borderRadius: 16 },
-  themeName: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text, paddingHorizontal: 4, paddingBottom: 2 },
+  themeName: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text, paddingHorizontal: 4, paddingBottom: 2 },
 });

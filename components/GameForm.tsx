@@ -571,12 +571,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   section: { gap: 8 },
-  sectionLabel: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text, paddingHorizontal: 6 },
+  sectionLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text, paddingHorizontal: 6 },
   helper: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
     paddingHorizontal: 6,
   },
   card: { backgroundColor: colors.surface, borderRadius: 20 },
@@ -590,7 +590,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   rowText: { flex: 1, minWidth: 0 },
-  fieldLabel: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
+  fieldLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
   input: {
     fontFamily: type.bodySemiBold,
     fontSize: 16,
@@ -601,19 +601,23 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 44, textAlignVertical: 'top' },
   startRow: { paddingVertical: 10, flexWrap: 'wrap' },
-  startLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 15, color: colors.text },
-  startChips: { flexDirection: 'row', gap: 6 },
+  startLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 16, color: colors.text },
+  startChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chipsRow: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   smallChip: {
-    height: 36,
+    minHeight: 40,
     paddingHorizontal: 14,
     borderRadius: radius.pill,
-    backgroundColor: colors.bg,
+    // Outlined at rest so the raised selectedFill pill reads against it on
+    // a surface card (bg and neutral-100 are all but the same tone).
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: colors.divider,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  smallChipText: { fontFamily: type.bodySemiBold, fontSize: 14, color: colors.text },
+  smallChipText: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
   selected: { backgroundColor: colors.selectedFill, ...shadow.sm },
   selectedText: { color: colors.selectedText },
   segmented: {
@@ -623,16 +627,20 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
   },
-  segmentedOnBg: { backgroundColor: colors.bg },
+  // On a surface card: the track stays surface (RULES.md §3) and gets a
+  // hairline so it reads, rather than a bg fill the selectedFill pill
+  // disappears into.
+  segmentedOnBg: { backgroundColor: colors.surface, borderWidth: 1, borderColor: colors.divider },
   segment: {
     flex: 1,
     minWidth: 0,
-    height: 40,
+    minHeight: 40,
+    paddingHorizontal: 6,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  segmentText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  segmentText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.text, textAlign: 'center' },
   tablesHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -641,7 +649,7 @@ const styles = StyleSheet.create({
     paddingLeft: 16,
     paddingRight: 8,
   },
-  tablesTitle: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  tablesTitle: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   tablesNote: { paddingHorizontal: 16, paddingVertical: 10 },
   stepper: {
     flexDirection: 'row',
@@ -668,9 +676,9 @@ const styles = StyleSheet.create({
   tableRow: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 14, gap: 10 },
   tableRowHeader: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
   tableName: { fontFamily: type.heading, fontSize: 17, color: colors.text },
-  tableLevel: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  tableLevel: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.textMuted },
   levels: { padding: 3 },
-  levelSegment: { height: 36 },
+  levelSegment: { minHeight: 36 },
   dots: { flexDirection: 'row', gap: 3 },
   dot: { width: 8, height: 8, borderRadius: radius.pill, borderWidth: 2 },
   money: { flexDirection: 'row', gap: 8 },
@@ -697,12 +705,12 @@ const styles = StyleSheet.create({
   },
   toggleRowPressed: { opacity: 0.85 },
   toggleIcon: { paddingTop: 1 },
-  toggleTitle: { fontFamily: type.bodyBold, fontSize: 15, color: colors.text },
+  toggleTitle: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   toggleHelper: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
     marginTop: 2,
   },
   track: {
@@ -713,13 +721,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  // accent[600]: 3:1 non-text contrast for the state (lib/theme.test.ts).
-  trackOn: { backgroundColor: colors.accent[600], justifyContent: 'flex-end' },
+  // An "on" switch is ink, not terracotta (docs/design/RULES.md §3): the
+  // form's one terracotta fill is its primary action.
+  trackOn: { backgroundColor: colors.text, justifyContent: 'flex-end' },
   trackOff: { backgroundColor: colors.neutral[400], justifyContent: 'flex-start' },
   knob: { width: 24, height: 24, borderRadius: radius.pill, backgroundColor: colors.neutral[100], ...shadow.sm },
   ghost: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 16, borderRadius: radius.pill },
   ghostPressed: { backgroundColor: colors.surface },
-  ghostText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
+  ghostText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700] },
   dimmed: { opacity: 0.4 },
   actionBar: {
     flexDirection: 'row',
@@ -783,7 +792,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   sheetTitle: { fontFamily: type.bodyBold, fontSize: 17, color: colors.text },
-  sheetBody: { fontFamily: type.bodyRegular, fontSize: 15, lineHeight: 21, color: colors.neutral[800] },
+  sheetBody: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.neutral[800] },
   // Not built on `primaryButton`: its `flex: 1` (right for the side-by-side
   // action bar) becomes a 0 flex-basis in this column, and `flex: 0` on top
   // does not undo it on web -- the button collapsed to zero height, leaving
@@ -797,5 +806,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   sheetCancel: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  sheetCancelText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.neutral[700] },
+  sheetCancelText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.neutral[700] },
 });

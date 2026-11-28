@@ -246,10 +246,10 @@ const styles = StyleSheet.create({
   heading: { fontFamily: type.heading, fontSize: 22, color: colors.text },
   answer: { fontFamily: type.bodyBold, fontSize: 18, color: colors.accent2[700] },
   table: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
-  label: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.neutral[700] },
-  body: { fontFamily: type.bodyRegular, fontSize: 14, lineHeight: 20, color: colors.neutral[700] },
-  small: { fontFamily: type.bodyRegular, fontSize: 13, lineHeight: 18, color: colors.neutral[700] },
-  error: { fontFamily: type.bodySemiBold, fontSize: 14, lineHeight: 20, color: colors.accent[700] },
+  label: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
+  body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
+  small: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
+  error: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
   check: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   box: {
     width: 24,
@@ -261,6 +261,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   boxOn: { backgroundColor: colors.accent2[600], borderColor: colors.accent2[600] },
-  tick: { color: colors.neutral[100], fontFamily: type.bodyBold, fontSize: 14, lineHeight: 16 },
-  checkLabel: { flex: 1, fontFamily: type.bodySemiBold, fontSize: 15, color: colors.text },
+  tick: { color: colors.onDark, fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
+  checkLabel: { flex: 1, fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.text },
 });

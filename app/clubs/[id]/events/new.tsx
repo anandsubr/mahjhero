@@ -651,5 +651,5 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
   },
-  stopLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 15, color: colors.text },
+  stopLabel: { flex: 1, fontFamily: type.bodyRegular, fontSize: 16, color: colors.text },
 });

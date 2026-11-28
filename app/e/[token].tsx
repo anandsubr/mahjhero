@@ -165,9 +165,11 @@ export default function EventPageScreen() {
           <Text style={styles.oneMore}>{oneMoreLine(page.table_counts, page.table_capacities)}</Text>
         ) : null}
         <Fact label="Money" value={moneyLine(page.money_norm ?? 'none', page.money_note ?? '')} />
+        {/* A plain dot + label, not a chip (docs/design/RULES.md §4). */}
         {page.beginners_welcome ? (
-          <View style={styles.badge}>
-            <Text style={styles.badgeText}>Beginners welcome</Text>
+          <View style={styles.status} testID="beginners-welcome">
+            <View style={styles.statusDot} />
+            <Text style={styles.statusText}>Beginners welcome</Text>
           </View>
         ) : null}
       </View>
@@ -331,24 +333,19 @@ const styles = StyleSheet.create({
   headline: { gap: 4, paddingHorizontal: 4 },
   title: { fontFamily: type.heading, fontSize: 32, lineHeight: 36, color: colors.text, textAlign: 'left' },
   host: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.neutral[700] },
-  body: { fontFamily: type.bodyRegular, fontSize: 15, lineHeight: 22, color: colors.neutral[700] },
+  body: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   facts: { gap: 10, paddingHorizontal: 4 },
   fact: { gap: 1 },
-  factLabel: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
-  factValue: { fontFamily: type.bodySemiBold, fontSize: 17, color: colors.text },
-  oneMore: { fontFamily: type.bodyBold, fontSize: 14, color: colors.accent[700] },
-  badge: {
-    alignSelf: 'flex-start',
-    backgroundColor: colors.accent2[100],
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  badgeText: { fontFamily: type.bodyBold, fontSize: 13, color: colors.accent2[800] },
+  factLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
+  factValue: { fontFamily: type.bodySemiBold, fontSize: 18, lineHeight: 24, color: colors.text },
+  oneMore: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
+  status: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.statusDot },
+  statusText: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.statusText },
   cancelled: { backgroundColor: colors.accent[100], borderRadius: 16, padding: 14 },
-  cancelledText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[800] },
+  cancelledText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[800] },
   card: { backgroundColor: colors.surface, borderRadius: 20, padding: 16, gap: 10 },
-  cardLabel: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
-  note: { fontFamily: type.bodyRegular, fontSize: 15, lineHeight: 22, color: colors.text },
+  cardLabel: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
+  note: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.text },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

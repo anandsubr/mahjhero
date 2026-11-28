@@ -119,7 +119,7 @@ export default function RoundTimer({ roundNumber, showRecordHint = false, practi
           accessibilityLabel={`Start ${roundLabel}, ${selectedMinutes}-minute timer`}
           style={({ pressed }) => [styles.primary, pressed ? styles.primaryPressed : null]}
         >
-          <PlayIcon size={14} color={colors.onPrimary} />
+          <PlayIcon size={16} color={colors.onPrimary} />
           <Text style={styles.primaryText}>
             {`Start ${roundLabel} · ${selectedMinutes} min`}
           </Text>
@@ -194,16 +194,17 @@ const styles = StyleSheet.create({
   },
   option: {
     flex: 1,
-    height: 34,
+    height: 40,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
-  optionText: { fontFamily: type.bodyBold, fontSize: 14, color: colors.text },
+  optionText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20, color: colors.text },
   optionTextSelected: { color: colors.selectedText },
   primary: {
-    height: 50,
+    minHeight: 56,
+    paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
     flexDirection: 'row',
@@ -212,22 +213,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   primaryPressed: { backgroundColor: colors.primaryPressed },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
-  runningRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  runningText: { flex: 1, minWidth: 0 },
-  status: { fontFamily: type.bodyBold, fontSize: 13, color: colors.accent2[700] },
+  primaryText: { fontFamily: type.bodyBold, fontSize: type.size.bodyLarge, color: colors.onPrimary, flexShrink: 1 },
+  // Wraps so the 16px status line and the two pills never squeeze the
+  // clock: on a narrow phone the pills drop under the clock instead.
+  runningRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
+  runningText: { flexGrow: 1, flexShrink: 1, flexBasis: 120, minWidth: 0 },
+  status: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.accent2[700] },
   clock: { fontFamily: type.heading, fontSize: 30, lineHeight: 36, color: colors.text },
   expired: { color: colors.accent[700] },
   pill: {
     height: 44,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     borderRadius: radius.pill,
     backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   pillPressed: { backgroundColor: colors.neutral[300] },
-  pillText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
+  pillText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.text },
   track: {
     height: 6,
     borderRadius: radius.pill,
@@ -235,5 +238,5 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   fill: { height: '100%', backgroundColor: colors.accent2[600] },
-  hint: { fontFamily: type.bodyRegular, fontSize: 13, color: colors.neutral[700] },
+  hint: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
 });

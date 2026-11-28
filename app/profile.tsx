@@ -223,11 +223,8 @@ export default function ProfileScreen() {
           <Text numberOfLines={1} style={styles.identityName}>
             {shownName}
           </Text>
-          {savedLevel ? (
-            <View style={styles.levelTag}>
-              <Text style={styles.levelTagText}>{LEVEL_LABELS[savedLevel]}</Text>
-            </View>
-          ) : null}
+          {/* A plain label, not a chip (docs/design/RULES.md §4). */}
+          {savedLevel ? <Text style={styles.levelLabel}>{LEVEL_LABELS[savedLevel]}</Text> : null}
         </View>
       </View>
 
@@ -483,7 +480,7 @@ function SkillSegmented({
                 />
               ))}
             </View>
-            <Text numberOfLines={1} style={[styles.segmentText, { color: tint }]}>
+            <Text style={[styles.segmentText, { color: tint }]}>
               {level.label}
             </Text>
           </Pressable>
@@ -560,23 +557,17 @@ const styles = StyleSheet.create({
   avatarInitial: { fontFamily: type.heading, fontSize: 28, color: colors.onDark },
   identityText: { flex: 1, minWidth: 0, gap: 4, alignItems: 'flex-start' },
   identityName: { fontFamily: type.bodyBold, fontSize: 19, color: colors.text, alignSelf: 'stretch' },
-  levelTag: {
-    backgroundColor: colors.accent[200],
-    borderRadius: radius.pill,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  levelTagText: { fontFamily: type.bodyBold, fontSize: 12, color: colors.accent[800] },
+  levelLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textMuted },
   field: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 12, gap: 2 },
-  fieldLabel: { fontFamily: type.bodySemiBold, fontSize: 12, color: colors.neutral[700] },
+  fieldLabel: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.textLabel },
   email: { fontFamily: type.bodyRegular, fontSize: 16, color: colors.neutral[800], paddingVertical: 2 },
   skillField: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 14, gap: 8 },
-  help: { fontFamily: type.bodyRegular, fontSize: 13, lineHeight: 18, color: colors.neutral[700] },
+  help: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.textMuted },
   hint: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 18,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 22,
+    color: colors.textMuted,
     paddingHorizontal: 6,
   },
   segmented: {
@@ -584,19 +575,27 @@ const styles = StyleSheet.create({
     gap: 4,
     padding: 4,
     borderRadius: radius.pill,
-    backgroundColor: colors.bg,
+    // A surface track with a hairline, so the raised selectedFill segment
+    // reads on the surface card (RULES.md §3).
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.divider,
   },
+  // Sized to their labels rather than equal thirds: "Intermediate" at 16px
+  // does not fit a third of a 375pt phone's card.
   segment: {
-    flex: 1,
-    minWidth: 0,
-    height: 44,
+    flexGrow: 1,
+    flexBasis: 'auto',
+    paddingHorizontal: 6,
+    minHeight: 48,
+    paddingVertical: 4,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
   },
   segmentSelected: { backgroundColor: colors.selectedFill, ...shadow.sm },
-  segmentText: { fontFamily: type.bodyBold, fontSize: 13 },
+  segmentText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
   dots: { flexDirection: 'row', gap: 3 },
   dot: { width: 7, height: 7, borderRadius: radius.pill, borderWidth: 2 },
   save: {
@@ -613,7 +612,7 @@ const styles = StyleSheet.create({
   saveText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
   saveTextDisabled: { color: colors.accent[100] },
   saved: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
-  savedText: { fontFamily: type.bodySemiBold, fontSize: 13, color: colors.accent2[700] },
+  savedText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent2[700] },
   settingsRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -624,12 +623,12 @@ const styles = StyleSheet.create({
   },
   settingsRowPressed: { opacity: 0.85 },
   settingsText: { flex: 1, minWidth: 0, gap: 1 },
-  settingsTitle: { fontFamily: type.bodySemiBold, fontSize: 15, lineHeight: 19, color: colors.text },
+  settingsTitle: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 20, color: colors.text },
   settingsSubtitle: {
     fontFamily: type.bodyRegular,
-    fontSize: 13,
-    lineHeight: 16,
-    color: colors.neutral[700],
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
   signOut: {
     height: 50,
@@ -647,7 +646,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   deleteAccountActive: { backgroundColor: colors.accent[100] },
-  deleteAccountText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[800] },
+  deleteAccountText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[800] },
   signOutActive: { backgroundColor: colors.accent[100] },
-  signOutText: { fontFamily: type.bodyBold, fontSize: 15, color: colors.accent[700] },
+  signOutText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.accent[700] },
 });

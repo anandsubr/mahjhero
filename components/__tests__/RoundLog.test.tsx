@@ -15,7 +15,8 @@ describe('RoundLog', () => {
 
   it('lists rounds newest first with the winner, round number and points', () => {
     render(<RoundLog rounds={rounds} canDelete={false} onDelete={vi.fn()} />);
-    expect(screen.getByText('2 played')).toBeTruthy();
+    // No "N played" count on the heading (docs/design/RULES.md §4).
+    expect(screen.queryByText(/played/)).toBeNull();
     const you = screen.getByLabelText('You won 25 points');
     const ann = screen.getByLabelText('Ann won 30 points');
     // Newest first in the document, numbered up from the oldest.

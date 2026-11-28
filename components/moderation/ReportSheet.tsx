@@ -151,8 +151,8 @@ export default function ReportSheet({ kind, targetId, title = 'Report', onClose 
 const styles = StyleSheet.create({
   helper: {
     fontFamily: type.bodyRegular,
-    fontSize: 15,
-    lineHeight: 21,
+    fontSize: 16,
+    lineHeight: 22,
     color: colors.neutral[800],
   },
   list: {
@@ -178,12 +178,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  radioOn: { borderColor: colors.accent[700] },
+  // Selected is ink, not terracotta (docs/design/RULES.md §3): the sheet's
+  // one terracotta fill is Submit.
+  radioOn: { borderColor: colors.text },
   radioDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: colors.accent[700],
+    backgroundColor: colors.text,
   },
   input: {
     minHeight: 72,
@@ -198,7 +200,7 @@ const styles = StyleSheet.create({
     textAlignVertical: 'top',
   },
   primary: {
-    height: 50,
+    minHeight: 54,
     marginTop: 4,
     borderRadius: radius.pill,
     backgroundColor: colors.primary, borderBottomWidth: 4, borderBottomColor: colors.primaryLip,
@@ -206,7 +208,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   primaryPressed: { backgroundColor: colors.primaryPressed },
-  primaryDisabled: { backgroundColor: colors.accent[300] },
-  primaryText: { fontFamily: type.bodyBold, fontSize: 16, color: colors.onPrimary },
-  primaryTextDisabled: { color: colors.accent[100] },
+  // Disabled: neutral, readable (accent-100 on accent-300 was near-invisible).
+  primaryDisabled: { backgroundColor: colors.neutral[300], borderBottomColor: colors.neutral[400] },
+  primaryText: { fontFamily: type.bodyBold, fontSize: type.size.bodyLarge, lineHeight: 24, color: colors.onPrimary },
+  primaryTextDisabled: { color: colors.neutral[700] },
 });

@@ -30,8 +30,11 @@ export default function NeedAFourthCard({
   busy: boolean;
   onTake: () => void;
 }) {
+  // A light card, not a terracotta one (docs/design/RULES.md §2): Home's one
+  // terracotta fill is the bottom bar's + Host a game. The urgency is the
+  // terracotta kicker and the 中 mark.
   return (
-    <Card row elevated background={colors.accent[700]} style={styles.card}>
+    <Card row elevated background={colors.neutral[100]} style={styles.card}>
       <View style={styles.tile}>
         <Text style={styles.glyph}>中</Text>
       </View>
@@ -64,7 +67,7 @@ const styles = StyleSheet.create({
     height: 50,
     flexShrink: 0,
     borderRadius: radius.sm * 1.4,
-    backgroundColor: colors.bg,
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -82,18 +85,17 @@ const styles = StyleSheet.create({
     fontSize: type.size.helper,
     letterSpacing: 1.2,
     textTransform: 'uppercase',
-    color: colors.bg,
+    color: colors.accent[700],
   },
   text: {
     fontFamily: type.bodyRegular,
     fontSize: type.size.body,
     lineHeight: 24,
-    color: colors.bg,
+    color: colors.text,
     marginTop: 2,
   },
   action: {
     flexShrink: 0,
     minHeight: 46,
-    backgroundColor: colors.bg,
   },
 });
