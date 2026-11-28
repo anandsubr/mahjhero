@@ -22,7 +22,14 @@ function div(style: Record<string, unknown>, ...children: (El | string | null)[]
   };
 }
 
-export async function GET(request: Request): Promise<Response> {
+// @vercel/og is ESM-only and made for the Edge runtime: on Vercel's Node
+// runtime this file is loaded as CommonJS and require() of the package
+// crashes (ERR_REQUIRE_ESM, seen in production 2026-11-28). Edge bundles it
+// as ESM. Everything imported here (lib/night-meta, lib/themes, fetch,
+// process.env) works on Edge.
+export const config = { runtime: 'edge' };
+
+export default async function handler(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const token = decodeURIComponent(url.pathname.split('/').filter(Boolean).pop() ?? '');
   const night = await fetchPublicNight(token);
