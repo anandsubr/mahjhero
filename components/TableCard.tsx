@@ -68,13 +68,20 @@ type Props = {
    *  behavior unchanged. The round timer no longer lives on the card: it
    *  is the event screen's pinned round bar (components/RoundTimer.tsx). */
   gameLive?: boolean;
+  /** The only table: the screen's own "The table" heading carries its
+   *  name and seat count, so the card draws neither -- just a level or
+   *  "Needs a 4th" label when there is one to say. */
+  only?: boolean;
+  /** An open seat's tap for a viewer who can't take it (a host already
+   *  seated here): invite someone to this table. */
+  onInviteToSeat?: () => void;
 };
 
 /**
  * One table: who is at it, how many seats are left, and the one way in --
- * drawn as the game-screen 2a handoff's table card: "Table 1" with its level
- * label and "3 of 4 seated", the two-column seat grid, and the table's rounds
- * under a hairline.
+ * drawn as the game screen v3's table (design drift fixes §2.4.5): "Table 1"
+ * with its level label and "3 of 4 seats", the row of seat circles, and the
+ * table's rounds under a hairline. Straight on the page, no card of its own.
  *
  * Tapping an empty seat books YOU, immediately — the common case is one
  * tap. Everything else on this card is read-only.
@@ -110,6 +117,8 @@ export default function TableCard({
   onRecordRound,
   onDeleteRound,
   gameLive = true,
+  only = false,
+  onInviteToSeat,
 }: Props) {
   const seated = occupants.filter((o) => o.status === 'confirmed');
   // Held seats draw on the grid too, after the confirmed ones: taken, but
@@ -129,24 +138,32 @@ export default function TableCard({
   const showPoints = Boolean(rounds) && gameLive;
   const seatedCount = seated.length + held.length;
 
+  const showTier = !only || table.skill_tier !== 'mixed';
+
   return (
-    <View style={styles.card}>
+    <View style={styles.card} testID={`table-${table.id}`}>
+      {only && !showTier && !needsFourth ? null : (
       <View style={styles.row}>
         <View style={styles.labelRow}>
-          <Text style={styles.label}>{table.label}</Text>
+          {only ? null : <Text style={styles.label}>{table.label}</Text>}
           {/*
             The tier and "Needs a 4th" as plain labels, not chips
             (docs/design/RULES.md §4): an 8px dot and the word. The word
             alone is what a screen reader has always read here
             (SkillTierPips was aria-hidden), so the dot is hidden.
           */}
-          <StatusLabel tone="muted">{TIER_LABELS[table.skill_tier]}</StatusLabel>
+          {showTier ? (
+            <StatusLabel tone="muted">{TIER_LABELS[table.skill_tier]}</StatusLabel>
+          ) : null}
           {needsFourth ? <StatusLabel tone="call">Needs a 4th</StatusLabel> : null}
         </View>
-        <Text style={styles.count} numberOfLines={1}>
-          {`${seatedCount} of ${table.capacity} seated`}
-        </Text>
+        {only ? null : (
+          <Text style={styles.count} numberOfLines={1}>
+            {`${seatedCount} of ${table.capacity} seats`}
+          </Text>
+        )}
       </View>
+      )}
 
       <SeatGrid
         tableLabel={table.label}
@@ -187,6 +204,7 @@ export default function TableCard({
         onRecordRound={onRecordRound}
         nextRoundNumber={(rounds?.length ?? 0) + 1}
         onWithdrawInvite={onWithdrawInvite}
+        onInviteToSeat={onInviteToSeat}
       />
 
       {rounds && gameLive ? (
@@ -230,9 +248,6 @@ function StatusLabel({ tone, children }: { tone: 'muted' | 'call'; children: str
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: colors.surface,
-    borderRadius: 24,
-    padding: 16,
     gap: 14,
   },
   row: {

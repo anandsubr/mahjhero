@@ -29,6 +29,7 @@ import {
   endEventSeries,
   eventStartTimeInZone,
   fetchEvent,
+  formatEventDate,
   formatEventTime,
   markEventSeen,
   formatEventWhen,
@@ -248,6 +249,19 @@ describe('formatEventWhen', () => {
     expect(formatEventWhen('not-a-date', 'America/New_York')).toBe(
       'Date unavailable',
     );
+  });
+});
+
+describe('formatEventDate', () => {
+  it('shows the weekday, day and month in the club timezone', () => {
+    // 23:00Z on the 8th is the evening of Wed 8 Sept in New York.
+    expect(formatEventDate('2027-09-08T23:00:00Z', 'America/New_York')).toBe('Wed 8 Sept');
+    // ...and already Thursday in London.
+    expect(formatEventDate('2027-09-08T23:00:00Z', 'Europe/London')).toBe('Thu 9 Sept');
+  });
+
+  it('degrades a malformed date instead of throwing', () => {
+    expect(formatEventDate('nope', 'America/New_York')).toBe('Date unavailable');
   });
 });
 

@@ -41,9 +41,9 @@ import AdminPuzzlesScreen from '../admin/puzzles';
 const PUZZLES = [
   {
     id: 'next',
+    title: '',
     tiles: ['1D'],
     question: 'Next week question',
-    options: ['A', 'B'],
     answer: 0,
     explanation: '',
     author: '',
@@ -52,10 +52,10 @@ const PUZZLES = [
   },
   {
     id: 'now',
+    title: 'First Charleston',
     tiles: ['2B', '2B', 'J', '5D'],
     question: 'Which tile do you pass?',
-    options: ['2 Bam', 'Joker', '5 Dot'],
-    answer: 2,
+    answer: 3,
     explanation: 'Never a joker.',
     author: 'Ruth',
     publish_on: '2026-11-23',
@@ -93,6 +93,14 @@ describe('AdminPuzzlesScreen', () => {
     expect(screen.getByLabelText('Tiles: 2 Bam, 2 Bam, Joker, 5 Dot')).toBeTruthy();
   });
 
+  it('shows each puzzle\'s title and its answer tile by name', async () => {
+    render(<AdminPuzzlesScreen />);
+    await screen.findByText('Which tile do you pass?');
+    expect(screen.getByText('First Charleston')).toBeTruthy();
+    expect(screen.getByText('Answer: 5 Dot · by Ruth')).toBeTruthy();
+    expect(screen.getByText('Answer: 1 Dot')).toBeTruthy();
+  });
+
   it('defaults the publish date to the coming Monday', async () => {
     render(<AdminPuzzlesScreen />);
     await screen.findByText('Which tile do you pass?');
@@ -105,28 +113,36 @@ describe('AdminPuzzlesScreen', () => {
     render(<AdminPuzzlesScreen />);
     await screen.findByText('Which tile do you pass?');
     type('Tiles', '3c rd');
-    expect(screen.getByLabelText('Tiles: 3 Crak, Red Dragon')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '3 Crak' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Red Dragon' })).toBeTruthy();
     type('Tiles', '3c XX');
     expect(screen.getByText('"XX" isn\'t a tile code.')).toBeTruthy();
   });
 
-  it('adds a puzzle with the chosen answer', async () => {
+  it('has no written options', async () => {
     render(<AdminPuzzlesScreen />);
     await screen.findByText('Which tile do you pass?');
-    type('Tiles', '2B J');
+    expect(screen.queryByLabelText('Option 1')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add an option' })).toBeNull();
+  });
+
+  it('adds a puzzle with the tapped tile as the answer', async () => {
+    render(<AdminPuzzlesScreen />);
+    await screen.findByText('Which tile do you pass?');
+    type('Title (optional)', 'Keep it');
+    type('Tiles', '2B J 5D');
+    expect(screen.getByText('Tap the right tile')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Joker' }));
+    expect(screen.getByRole('button', { name: 'Joker, Correct answer' })).toBeTruthy();
+    expect(screen.getByText('Correct answer: Joker')).toBeTruthy();
     type('Question', 'Keep or pass?');
-    type('Option 1', 'Keep');
-    type('Option 2', 'Pass');
-    fireEvent.click(screen.getByRole('button', { name: 'Add an option' }));
-    type('Option 3', 'Depends');
-    fireEvent.click(screen.getByRole('radio', { name: 'Option 2 is the correct answer' }));
     type('Author', 'Ruth');
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     await waitFor(() => expect(addPuzzle).toHaveBeenCalledTimes(1));
     expect(addPuzzle).toHaveBeenCalledWith({
-      tiles: ['2B', 'J'],
+      title: 'Keep it',
+      tiles: ['2B', 'J', '5D'],
       question: 'Keep or pass?',
-      options: ['Keep', 'Pass', 'Depends'],
       answer: 1,
       explanation: '',
       author: 'Ruth',
@@ -139,7 +155,23 @@ describe('AdminPuzzlesScreen', () => {
     await screen.findByText('Which tile do you pass?');
     type('Tiles', '2B');
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    expect(await screen.findByText('Choose the correct answer.')).toBeTruthy();
+    expect(await screen.findByText('Tap the tile that is the answer.')).toBeTruthy();
+    expect(addPuzzle).not.toHaveBeenCalled();
+  });
+
+  it('clears the pick when the tiles no longer reach it', async () => {
+    render(<AdminPuzzlesScreen />);
+    await screen.findByText('Which tile do you pass?');
+    type('Tiles', '2B J 5D');
+    fireEvent.click(screen.getByRole('button', { name: '5 Dot' }));
+    expect(screen.getByText('Correct answer: 5 Dot')).toBeTruthy();
+    type('Tiles', '2B J 5D 6D');
+    expect(screen.getByText('Correct answer: 5 Dot')).toBeTruthy();
+    type('Tiles', '2B J');
+    expect(screen.queryByText(/Correct answer/)).toBeNull();
+    type('Question', 'Keep or pass?');
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(await screen.findByText('Tap the tile that is the answer.')).toBeTruthy();
     expect(addPuzzle).not.toHaveBeenCalled();
   });
 
@@ -154,7 +186,12 @@ describe('AdminPuzzlesScreen', () => {
     await waitFor(() =>
       expect(updatePuzzle).toHaveBeenCalledWith(
         'now',
-        expect.objectContaining({ question: 'Pass which?', answer: 2, tiles: ['2B', '2B', 'J', '5D'] }),
+        expect.objectContaining({
+          question: 'Pass which?',
+          title: 'First Charleston',
+          answer: 3,
+          tiles: ['2B', '2B', 'J', '5D'],
+        }),
       ),
     );
   });

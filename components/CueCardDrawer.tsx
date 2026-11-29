@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import Button from './Button';
+import { ChevronRightIcon } from './icons';
 import { CUE_CARDS, type CueCard } from '../lib/cue-cards';
 import { colors, layout, radius, shadow, space, type } from '../lib/theme';
 
@@ -141,33 +142,58 @@ export default function CueCardDrawer({
   );
 }
 
-/** The game screen's way in: a quiet secondary button, never the primary. */
-export function CueCardsButton({
+/**
+ * The game screen's way in (design drift fixes §2.4.6): a text row, "Cue
+ * cards for the table ›" in accent-700, at the foot of the warm-up card --
+ * or, with `standalone`, as its own row on `surface` when there is no
+ * warm-up to sit in.
+ */
+export function CueCardsRow({
   onPress,
-  block = false,
+  standalone = false,
 }: {
   onPress: () => void;
-  block?: boolean;
+  standalone?: boolean;
 }) {
-  // Wrapped so a column parent doesn't stretch it: it sits as a compact pill,
-  // like Add to calendar, unless the caller asks for a full-width block.
   return (
-    <View style={block ? null : styles.compact}>
-      <Button
-        variant="secondary"
-        big={false}
-        block={block}
-        onPress={onPress}
-        accessibilityLabel="Open cue cards"
-      >
-        Cue cards
-      </Button>
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Open cue cards"
+      style={({ pressed }) => [
+        styles.cueRow,
+        standalone ? styles.cueRowStandalone : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <Text style={styles.cueRowText}>Cue cards for the table</Text>
+      <View aria-hidden>
+        <ChevronRightIcon size={20} color={colors.accent[700]} />
+      </View>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  compact: { alignSelf: 'flex-start' },
+  cueRow: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space[2],
+  },
+  cueRowStandalone: {
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  cueRowText: {
+    fontFamily: type.bodySemiBold,
+    fontSize: type.size.body,
+    color: colors.accent[700],
+    flexShrink: 1,
+  },
   root: { flex: 1, justifyContent: 'flex-end' },
   scrim: {
     position: 'absolute',

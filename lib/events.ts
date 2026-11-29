@@ -392,6 +392,25 @@ export function formatEventTime(
 }
 
 /**
+ * The date-only half of formatEventWhen -- "Sun 29 Nov" -- for the game
+ * screen's facts card, which puts the time on its own line under it.
+ */
+export function formatEventDate(
+  startsAt: string,
+  timezone: string,
+  locale?: string,
+): string {
+  const when = new Date(startsAt);
+  if (Number.isNaN(when.getTime())) return 'Date unavailable';
+  return new Intl.DateTimeFormat(locale ?? 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: timezone,
+  }).format(when);
+}
+
+/**
  * Cents to a display string — `$15` for a whole dollar amount, `$15.50`
  * once cents are involved. Stored/compared as integer cents everywhere
  * above this function specifically so nothing does float arithmetic on

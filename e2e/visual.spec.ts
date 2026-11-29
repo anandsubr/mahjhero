@@ -239,6 +239,8 @@ async function captureScreen(
     // jitter case.
     mask: [
       page.locator('[data-testid="thread-avatar-club-tile"]'),
+      // The game screen's header tile: the same id-derived glyph.
+      page.locator('[data-testid="game-header-group-tile"]'),
       ...extraMask.map((selector) => page.locator(selector)),
     ],
   });
@@ -1305,7 +1307,7 @@ test.describe('signed in', () => {
       test(`event detail at ${vp.name}`, async ({ page }) => {
         await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
-        await expect(page.getByText('2 tables · 8 seats')).toBeVisible();
+        await expect(page.getByText(/^\d of 8 seats$/)).toBeVisible();
         // The override annotation and the series line are the two things this
         // screen does that no other does; if either were missing the capture
         // would still "pass" on the seats line alone.
@@ -1327,17 +1329,18 @@ test.describe('signed in', () => {
         // seat — see .superpowers/sdd/seat-tap-host-controls.md). `.first()`
         // is harmless on a single match and keeps this assertion robust if
         // that ever changes again.
-        await expect(page.getByText('You', { exact: true })).toBeVisible();
-        await expect(page.getByText('Priya Nair').first()).toBeVisible();
+        // v3 seat circles: first names under them; the host invites from
+        // the footer's "Invite players".
+        await expect(page.getByText('Priya', { exact: true }).first()).toBeVisible();
         await expect(
-          page.getByRole('button', { name: 'Invite', exact: true }),
+          page.getByRole('button', { name: 'Invite players', exact: true }),
         ).toBeVisible();
         // TableCard no longer prints a "N seats free" sentence (Task 6) --
         // room left is now only visible as unoccupied seat tiles themselves.
         // Table 1 seats You + Priya at a capacity-4 table, so exactly two of
         // its tiles render SeatGrid's own "Empty" label; Table 2 (seeded
         // full in e2e/session.ts) contributes none.
-        await expect(page.getByText('Empty')).toHaveCount(2);
+        await expect(page.getByText('Open', { exact: true })).toHaveCount(2);
         await captureScreen(page, vp, `event-detail-${vp.name}.png`, SEAT_AVATAR_MASK);
       });
 
@@ -1351,11 +1354,44 @@ test.describe('signed in', () => {
         try {
           await page.setViewportSize({ width: vp.width, height: vp.height });
           await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
-          await expect(page.getByText('2 tables · 8 seats')).toBeVisible();
+          await expect(page.getByText(/^\d of 8 seats$/)).toBeVisible();
           await expect(page.getByTestId('theme-band-dottie')).toBeVisible();
           await captureScreen(page, vp, `event-detail-themed-${vp.name}.png`, SEAT_AVATAR_MASK);
         } finally {
           await admin.from('clubs').update({ theme_id: null }).eq('id', seeded.clubId);
+        }
+      });
+
+      // Tonight's warm-up (v3): the tile row is the answer. Before the game
+      // starts a tap only marks your pick (an ink ring), and the answer
+      // waits for the start. On a phone the seven tiles wrap 4 + 3.
+      test(`event detail with a warm-up at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const { data: puzzle, error } = await admin
+          .from('puzzles')
+          .insert({
+            tiles: ['2B', '2B', '5D', '5D', '5D', 'J', 'N'],
+            title: 'First Charleston',
+            question: "You're passing 3 tiles right. Which one are you never allowed to pass?",
+            answer: 5,
+            explanation: 'Jokers can never be passed in the Charleston, not even on a blind pass.',
+            author: 'MahjHero',
+            publish_on: '2020-01-01',
+          })
+          .select('id')
+          .single();
+        if (error) throw error;
+        try {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          const card = page.getByTestId('warm-up-card');
+          await expect(card.getByText('First Charleston')).toBeVisible();
+          await card.getByRole('button', { name: /^North/ }).click();
+          await expect(card.getByRole('button', { name: 'Open cue cards' })).toBeVisible();
+          await card.scrollIntoViewIfNeeded();
+          await expect(card).toHaveScreenshot(`event-warm-up-${vp.name}.png`, { animations: 'disabled' });
+        } finally {
+          await admin.from('puzzles').delete().eq('id', puzzle.id);
         }
       });
 
@@ -1379,11 +1415,11 @@ test.describe('signed in', () => {
           userId.slice(0, 8),
         );
         await page.goto(`/clubs/${seeded.clubId}/events/${eventId}`);
-        await expect(page.getByText('1 table · 4 seats')).toBeVisible();
+        await expect(page.getByText('The table', { exact: true })).toBeVisible();
         // TableCard no longer prints a "N seats free" sentence (Task 6) --
         // the winner and runner-up fill two of this table's four seats, so
         // exactly two tiles render SeatGrid's own "Empty" label.
-        await expect(page.getByText('Empty')).toHaveCount(2);
+        await expect(page.getByText('Open', { exact: true })).toHaveCount(2);
         // RoundLog's 2a row (components/RoundLog.tsx), announced as one
         // "<name> won <points> points" -- proof the seeded round reached the
         // screen, not just the fixture.
@@ -1615,8 +1651,9 @@ test.describe('signed in', () => {
         // The two-person booking group's own tag, on the roster card --
         // `.first()` because BOTH members of the pair render it.
         await expect(page.getByText('Group of 2').first()).toBeVisible();
-        await expect(page.getByText(seating.longName)).toBeVisible();
-        await expect(page.getByText(seating.partnerName)).toBeVisible();
+        // v3 circles show first names; the full name is each circle's label.
+        await expect(page.getByLabel(seating.longName, { exact: false }).first()).toBeVisible();
+        await expect(page.getByLabel(seating.partnerName, { exact: false }).first()).toBeVisible();
         await captureScreen(page, vp, `event-detail-open-seating-${vp.name}.png`);
       });
 
@@ -1642,7 +1679,9 @@ test.describe('signed in', () => {
         await expect(
           page.getByText(`1 signed up · ${joinable.capacity} spots`),
         ).toBeVisible();
-        await expect(page.getByText(joinable.signupName)).toBeVisible();
+        await expect(
+          page.getByText(joinable.signupName.split(' ')[0], { exact: true }),
+        ).toBeVisible();
         // The fee line -- `formatFeeCents(1000)`'s whole-dollar format.
         await expect(page.getByText('$10 to play')).toBeVisible();
         // The assertion this baseline exists for: the "Join" button actually
@@ -1651,12 +1690,12 @@ test.describe('signed in', () => {
         // "Join the waitlist" (unreachable here anyway -- this event has no
         // tables, so `gameFull` is always false).
         await expect(
-          page.getByRole('button', { name: 'Join', exact: true }),
+          page.getByRole('button', { name: 'Book my seat', exact: true }),
         ).toBeVisible();
-        // "Invite" (`canBringSomeone`) sits directly below "Join" in the
-        // JSX -- the two buttons this baseline exists to show side by side.
+        // The viewer hosts this group, so the footer invites ("Invite
+        // players") and booking themselves is the secondary button above.
         await expect(
-          page.getByRole('button', { name: 'Invite', exact: true }),
+          page.getByRole('button', { name: 'Invite players', exact: true }),
         ).toBeVisible();
         await captureScreen(
           page,

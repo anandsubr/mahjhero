@@ -13,16 +13,26 @@ import BringSomeoneSheet from '../../../../../components/BringSomeoneSheet';
 import Button from '../../../../../components/Button';
 import Card from '../../../../../components/Card';
 import CheckInControl from '../../../../../components/CheckInControl';
-import CompactHeader from '../../../../../components/CompactHeader';
 import ErrorBanner from '../../../../../components/ErrorBanner';
 import RoundTimer from '../../../../../components/RoundTimer';
-import AddToCalendar from '../../../../../components/AddToCalendar';
-import CueCardDrawer, { CueCardsButton } from '../../../../../components/CueCardDrawer';
+import CueCardDrawer, { CueCardsRow } from '../../../../../components/CueCardDrawer';
+import GameFacts from '../../../../../components/game/GameFacts';
+import GameHeader from '../../../../../components/game/GameHeader';
+import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
 import ThemeBand from '../../../../../components/hub/ThemeBand';
 import { fetchWarmUp, type WarmUp } from '../../../../../lib/puzzles';
 import { loadCueCardsAutoOpened, markCueCardsAutoOpened, shouldAutoOpen } from '../../../../../lib/cue-cards';
 import { appOrigin } from '../../../../../lib/mahj-nights';
+import {
+  directionsUrl,
+  fetchVenuePlace,
+  firstName,
+  placeDetail,
+  shareGame,
+  type VenuePlace,
+} from '../../../../../lib/game-page';
+import { avatarColorsFor } from '../../../../../lib/friends';
 import Screen from '../../../../../components/Screen';
 import TableCard from '../../../../../components/TableCard';
 import TipCard, { TipText } from '../../../../../components/TipCard';
@@ -30,7 +40,6 @@ import WaitlistPanel from '../../../../../components/WaitlistPanel';
 import {
   CalendarIcon,
   ClipboardListIcon,
-  MapPinIcon,
   MessageCircleIcon,
   PencilIcon,
   PeopleIcon,
@@ -80,7 +89,8 @@ import {
   fetchEvent,
   fetchEventTables,
   fetchSeries,
-  formatEventWhen,
+  formatEventDate,
+  formatEventTime,
   formatFeeCents,
   frequencyLabel,
   markEventSeen,
@@ -199,6 +209,11 @@ export default function EventScreen() {
   const cueCardsTried = useRef(false);
   // Tonight's warm-up (batch 4a): the weekly puzzle, answer from the start.
   const [warmUp, setWarmUp] = useState<WarmUp | null>(null);
+  // The venue's address and town, for the facts card (v3). Null until loaded
+  // or on failure: the card then shows just the venue's name.
+  const [venuePlace, setVenuePlace] = useState<VenuePlace | null>(null);
+  // "Link copied." in the header for a moment after sharing on web.
+  const [shareNote, setShareNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Written synchronously and cleared on every exit path -- `busy` state
@@ -252,6 +267,9 @@ export default function EventScreen() {
   // with no explanation. A plain boolean is what is left once there is only
   // one place this can be opened from.
   const [isBringingSomeone, setIsBringingSomeone] = useState(false);
+  // The table an open seat's tap invites to (a host tapping an Open seat);
+  // null for the footer's "Invite players", which offers every table.
+  const [inviteTableId, setInviteTableId] = useState<string | null>(null);
 
   // The organizer's guest-invite form: an email address, a busy flag for the
   // create-then-send round trip, and whether the most recent submission went
@@ -415,9 +433,22 @@ export default function EventScreen() {
   // Loading and error states keep the back control (phase 6): drawn in
   // Screen's `header` slot, like the loaded header below, so the chevron
   // never moves when the game arrives.
-  const stubHeader = (
-    <CompactHeader divider={false} onBack={onBack} backLabel="Back" kind={null} title="" />
-  );
+  const stubHeader = <GameHeader onBack={onBack} clubId={null} clubName="" />;
+
+  // The venue's address and town (v3 facts card). Loaded on its own, after
+  // the game: the page never waits on it, and without it the card still
+  // names the venue (Directions then searches by name).
+  const venueId = event?.venue_id ?? null;
+  useEffect(() => {
+    if (!venueId) return;
+    let cancelled = false;
+    void fetchVenuePlace(venueId).then((place) => {
+      if (!cancelled) setVenuePlace(place);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [venueId]);
 
   useEffect(() => {
     if (!eventId || !session) return;
@@ -1060,6 +1091,7 @@ export default function EventScreen() {
   // caller which kind of close just happened.
   function closeBringSomeone() {
     setIsBringingSomeone(false);
+    setInviteTableId(null);
     void load();
   }
 
@@ -1080,18 +1112,76 @@ export default function EventScreen() {
       ? rounds.filter((r) => r.event_table_id === barTableId).length + 1
       : undefined;
 
+  const headline = gameHeadline(event.title, event.game_mode);
+  const gameUrl = `${appOrigin()}/clubs/${clubId}/events/${eventId}`;
+
+  async function onShare() {
+    const outcome = await shareGame(headline, gameUrl);
+    if (outcome === 'copied') {
+      setShareNote('Link copied.');
+      setTimeout(() => setShareNote(null), 2500);
+    }
+  }
+
+  // The facts card's one-liners under when and where: everything the old
+  // meta lines said beyond the date and place.
+  const factNotes = [
+    overridden('starts_at') ? 'Moved from the usual time' : null,
+    overridden('venue_id') ? 'Moved from the usual venue' : null,
+    event.fee_cents > 0 || event.min_spend_cents > 0
+      ? [
+          event.fee_cents > 0 ? `${formatFeeCents(event.fee_cents)} to play` : null,
+          event.min_spend_cents > 0 ? `${formatFeeCents(event.min_spend_cents)} min spend` : null,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : null,
+    series
+      ? `Part of a series — ${frequencyLabel(series.frequency, series.weekday, series.nth_week)}`
+      : null,
+  ].filter((note): note is string => note !== null);
+
+  // The first table with a free seat, for the footer's "Book my seat".
+  const openTable = tables.find(
+    (t) =>
+      seatsRemaining(
+        t.capacity,
+        seating.filter((o) => takesSeat(o) && o.event_table_id === t.id).length,
+      ) > 0,
+  );
+
+  // The one primary action, pinned in the footer (design drift fixes §2.4.7):
+  // a host invites; a member not yet in books (or joins the waitlist once
+  // every seat is taken); a member with a seat gets none. During a live
+  // game the round bar has the footer instead.
+  const primary: { label: string; onPress: () => void } | null = (() => {
+    if (isOrganizer) {
+      return canBringSomeone ? { label: 'Invite players', onPress: openBringSomeone } : null;
+    }
+    if (!canBook || myHoldsSeat || myInvite) return null;
+    if (isOpenSeating) return { label: 'Book my seat', onPress: joinOpenSeating };
+    if (tablesFailed) return null;
+    if (gameFull || !openTable) return { label: 'Join the waitlist', onPress: joinWaitlist };
+    return { label: 'Book my seat', onPress: () => takeSeat(openTable) };
+  })();
+
+  const seatsTaken = tables.reduce(
+    (sum, t) =>
+      sum + seating.filter((o) => takesSeat(o) && o.event_table_id === t.id).length,
+    0,
+  );
+  const seatsTotal = tables.reduce((sum, t) => sum + t.capacity, 0);
+
   return (
     <Screen
       scroll
       header={
-        <CompactHeader
-          divider={false}
+        <GameHeader
           onBack={onBack}
-          backLabel="Back"
-          kind="club"
           clubId={clubId}
-          avatarTestID="thread-avatar-club-tile"
-          title={club.name}
+          clubName={club.name}
+          onShare={event.status !== 'cancelled' ? () => void onShare() : undefined}
+          shareNote={shareNote}
         />
       }
       contentStyle={styles.container}
@@ -1101,6 +1191,13 @@ export default function EventScreen() {
             roundNumber={barRoundNumber}
             showRecordHint={isOrganizer || myTableId !== null}
             practice={event?.event_type === 'mahj_night' && event?.beginners_welcome === true}
+          />
+        ) : primary ? (
+          <ActionBar
+            primaryLabel={primary.label}
+            primaryAccessibilityLabel={primary.label}
+            onPrimary={primary.onPress}
+            busy={busy}
           />
         ) : null
       }
@@ -1117,86 +1214,66 @@ export default function EventScreen() {
       <View style={styles.titleBlock}>
         <View style={styles.row}>
           <View style={styles.titleRow}>
-            <Text style={styles.heading}>{gameHeadline(event.title, event.game_mode)}</Text>
+            <Text style={styles.heading} accessibilityRole="header" aria-level={1}>
+              {headline}
+            </Text>
             {isOrganizer && event.status !== 'cancelled' ? (
               <Pressable
                 onPress={() => router.push(`/clubs/${clubId}/events/${eventId}/edit`)}
                 accessibilityRole="button"
-                accessibilityLabel={`Edit ${gameHeadline(event.title, event.game_mode)}`}
+                accessibilityLabel={`Edit ${headline}`}
                 style={({ pressed }) => [styles.editButton, pressed ? styles.editPressed : null]}
               >
-                <PencilIcon size={18} color={colors.accent[700]} />
+                <PencilIcon size={22} color={colors.accent[700]} />
               </Pressable>
             ) : null}
           </View>
           {event.status === 'cancelled' ? <StatusLabel>Cancelled</StatusLabel> : null}
         </View>
+        {isOrganizer && event.status !== 'cancelled' ? (
+          <View style={styles.hosting}>
+            <View aria-hidden style={styles.hostingDot} />
+            <Text style={styles.hostingText}>You're hosting</Text>
+          </View>
+        ) : null}
         {overridden('title') ? (
           <Text style={styles.help}>Renamed for this week</Text>
         ) : null}
-
-        {/*
-          The 2a meta row: when and where on one wrapping line, each with its
-          icon, instead of the old info card. Everything that card also said
-          -- the per-week override notes, the fee, the series -- follows as
-          helper lines, unchanged.
-        */}
-        <View style={styles.metaRow}>
-          <View style={styles.metaItem}>
-            <CalendarIcon size={16} color={colors.accent2[700]} />
-            <Text style={styles.when}>
-              {formatEventWhen(event.starts_at, club.timezone)}
-            </Text>
-          </View>
-          <View style={styles.metaItem}>
-            <MapPinIcon size={16} color={colors.accent2[700]} />
-            <Text style={styles.where}>{event.venue_name}</Text>
-          </View>
-        </View>
-        {overridden('starts_at') ? (
-          <Text style={styles.help}>Moved from the usual time</Text>
-        ) : null}
-        {overridden('venue_id') ? (
-          <Text style={styles.help}>Moved from the usual venue</Text>
-        ) : null}
-        {event.fee_cents > 0 || event.min_spend_cents > 0 ? (
-          <Text style={styles.fee}>
-            {[
-              event.fee_cents > 0 ? `${formatFeeCents(event.fee_cents)} to play` : null,
-              event.min_spend_cents > 0
-                ? `${formatFeeCents(event.min_spend_cents)} min spend`
-                : null,
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </Text>
-        ) : null}
-        {series ? (
-          <Text style={styles.help}>
-            Part of a series —{' '}
-            {frequencyLabel(series.frequency, series.weekday, series.nth_week)}
-          </Text>
-        ) : null}
-        {event.status !== 'cancelled' && Date.parse(event.ends_at) > Date.now() ? (
-          <AddToCalendar
-            uid={event.id}
-            facts={{
-              title: gameHeadline(event.title, event.game_mode),
-              startsAt: event.starts_at,
-              endsAt: event.ends_at,
-              address: event.venue_name,
-              details: event.notes ?? '',
-              url: `${appOrigin()}/clubs/${clubId}/events/${eventId}`,
-            }}
-          />
-        ) : null}
-        {event.status !== 'cancelled' ? (
-          <CueCardsButton onPress={() => setCueCardsOpen(true)} />
-        ) : null}
       </View>
 
+      <GameFacts
+        date={formatEventDate(event.starts_at, club.timezone)}
+        time={formatEventTime(event.starts_at, club.timezone).toLowerCase()}
+        place={event.venue_name}
+        placeDetail={placeDetail(venuePlace, event.public_area)}
+        calendar={
+          event.status !== 'cancelled' && Date.parse(event.ends_at) > Date.now()
+            ? {
+                uid: event.id,
+                facts: {
+                  title: headline,
+                  startsAt: event.starts_at,
+                  endsAt: event.ends_at,
+                  address: venuePlace?.address
+                    ? [venuePlace.address, venuePlace.locality].filter(Boolean).join(', ')
+                    : event.venue_name,
+                  details: event.notes ?? '',
+                  url: gameUrl,
+                },
+              }
+            : undefined
+        }
+        directionsUrl={event.status !== 'cancelled' ? directionsUrl(event.venue_name, venuePlace) : null}
+        notes={factNotes}
+        onLeave={
+          canBook && myBooking?.status === 'confirmed'
+            ? () => void leaveSeat(myBooking.booking_id)
+            : undefined
+        }
+        busy={busy}
+      />
+
       {error ? <ErrorBanner message={error} /> : null}
-      {event.status !== 'cancelled' ? <WarmUpCard warmUp={warmUp} /> : null}
       {myInvite && canBook ? (
         <Card>
           <Text style={styles.inviteBanner}>
@@ -1237,7 +1314,7 @@ export default function EventScreen() {
       */}
       {!isOrganizer && !myInvite && event.status !== 'cancelled' && canBook && guides.isVisible('tip:event') ? (
         <TipCard tag="Tip" title="Getting a seat" onDismiss={() => guides.dismiss('tip:event')}>
-          <TipText>Tap Join, or an Empty seat at a table, to take a spot.</TipText>
+          <TipText>Tap Book my seat, or an Open seat at a table, to take a spot.</TipText>
           {canBringSomeone ? <TipText>Tap Invite to bring someone along.</TipText> : null}
           <TipText>Game full? Tap Join the waitlist and you'll move up if a seat opens.</TipText>
         </TipCard>
@@ -1262,50 +1339,35 @@ export default function EventScreen() {
       ) : null}
 
       {/*
-        The 2a tables heading: "Tables" with the count beside it, and the
-        organizer's "Add table" on the right (formerly a full-width "Add a
-        table" button at the foot of the screen). An open-seating night has
-        no tables, so its heading is just the signed-up count, as before.
+        The v3 seats heading (design drift fixes §2.4.5): "The table" for a
+        one-table game, "Tables" for more, "Who's going" for open seating,
+        in DM Serif 28 with the seat count right-aligned in muted 16.
       */}
       <View style={styles.sectionHeader}>
-        <View style={styles.sectionTitleRow}>
-          {!isOpenSeating || tablesFailed ? (
-            <Text style={styles.sectionTitle}>Tables</Text>
-          ) : null}
-          {tablesFailed ? null : (
-            <Text
-              style={isOpenSeating ? styles.sectionTitle : styles.sectionMeta}
-              numberOfLines={1}
-            >
-              {isOpenSeating
-                ? (() => {
-                    const capSuffix =
-                      event.capacity !== null && event.capacity !== undefined
-                        ? ` · ${event.capacity} spots`
-                        : '';
-                    return openSeatingSignedUpCount !== null
-                      ? `${openSeatingSignedUpCount} signed up${capSuffix}`
-                      : capSuffix
-                        ? capSuffix.replace(' · ', '')
-                        : 'Open seating';
-                  })()
-                : `${tables.length} ${tables.length === 1 ? 'table' : 'tables'} · ${(() => {
-                    const seats = tables.reduce((sum, t) => sum + t.capacity, 0);
-                    return `${seats} ${seats === 1 ? 'seat' : 'seats'}`;
-                  })()}`}
-            </Text>
-          )}
-        </View>
-        {isOrganizer && event.status !== 'cancelled' ? (
-          <GhostPill
-            label="Add table"
-            accessibilityLabel="Add a table"
-            icon={<PlusIcon size={16} color={colors.accent[700]} />}
-            disabled={busy}
-            onPress={() => run(() => addEventTable(event.id))}
-            style={styles.addTable}
-          />
-        ) : null}
+        <Text style={styles.sectionTitle} accessibilityRole="header" aria-level={2}>
+          {isOpenSeating && !tablesFailed
+            ? "Who's going"
+            : tables.length === 1
+              ? 'The table'
+              : 'Tables'}
+        </Text>
+        {tablesFailed ? null : (
+          <Text style={styles.sectionMeta} numberOfLines={1}>
+            {isOpenSeating
+              ? (() => {
+                  const cap =
+                    event.capacity !== null && event.capacity !== undefined
+                      ? `${event.capacity} spots`
+                      : null;
+                  return openSeatingSignedUpCount !== null
+                    ? [`${openSeatingSignedUpCount} signed up`, cap].filter(Boolean).join(' · ')
+                    : (cap ?? 'Open seating');
+                })()
+              : canSeeFullRoster
+                ? `${seatsTaken} of ${seatsTotal} ${seatsTotal === 1 ? 'seat' : 'seats'}`
+                : `${seatsTotal} ${seatsTotal === 1 ? 'seat' : 'seats'}`}
+          </Text>
+        )}
       </View>
       {canSeeFullRoster && invitedRows.length > 0 ? (
         <Text style={styles.help}>
@@ -1328,24 +1390,41 @@ export default function EventScreen() {
                 Could not load who is coming to this game.
               </Text>
             ) : (
-              <Card>
-                {confirmedRoster.length === 0 ? (
-                  <Text style={styles.help}>Nobody has signed up yet.</Text>
-                ) : (
-                  confirmedRoster.map((person) => (
-                    <View key={person.booking_id} style={styles.rosterRow}>
-                      <Text style={styles.person}>
-                        {person.profile_id === me ? 'You' : person.display_name}
-                      </Text>
-                      {rosterGroupSizes[person.group_id] > 1 ? (
-                        <StatusLabel>
-                          {`Group of ${rosterGroupSizes[person.group_id]}`}
-                        </StatusLabel>
-                      ) : null}
-                    </View>
-                  ))
-                )}
-              </Card>
+              confirmedRoster.length === 0 ? (
+                <Text style={styles.help}>Nobody has signed up yet.</Text>
+              ) : (
+                <View style={styles.people}>
+                  {confirmedRoster.map((person) => {
+                    const pair = avatarColorsFor(person.profile_id ?? person.booking_id);
+                    const name = person.display_name ?? '';
+                    const groupSize = rosterGroupSizes[person.group_id] ?? 1;
+                    return (
+                      <View
+                        key={person.booking_id}
+                        style={styles.person}
+                        accessible
+                        accessibilityLabel={`${person.profile_id === me ? 'You' : name}${
+                          groupSize > 1 ? `, group of ${groupSize}` : ''
+                        }`}
+                      >
+                        <View style={[styles.personCircle, { backgroundColor: pair.bg }]}>
+                          <Text style={[styles.personInitial, { color: pair.fg }]}>
+                            {(name.trim().charAt(0) || '?').toUpperCase()}
+                          </Text>
+                        </View>
+                        <Text style={styles.personName} numberOfLines={1}>
+                          {person.profile_id === me ? 'You' : (firstName(name) ?? '')}
+                        </Text>
+                        {groupSize > 1 ? (
+                          <Text style={styles.personNote} numberOfLines={1}>
+                            {`Group of ${groupSize}`}
+                          </Text>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              )
             )
           ) : tablesFailed ? (
             <Text style={styles.help}>Could not load the tables for this game.</Text>
@@ -1463,6 +1542,15 @@ export default function EventScreen() {
                         void recordTableRound(table.id, winnerId, points);
                       }}
                       onDeleteRound={(roundId) => void removeTableRound(roundId)}
+                      only={tables.length === 1}
+                      onInviteToSeat={
+                        isOrganizer && canBringSomeone
+                          ? () => {
+                              setInviteTableId(table.id);
+                              openBringSomeone();
+                            }
+                          : undefined
+                      }
                     >
                       {isOrganizer ? (
                         <>
@@ -1526,6 +1614,17 @@ export default function EventScreen() {
                   );
                 })
           )}
+
+          {!isOpenSeating && !tablesFailed && isOrganizer && event.status !== 'cancelled' ? (
+            <GhostPill
+              label="Add table"
+              accessibilityLabel="Add a table"
+              icon={<PlusIcon size={16} color={colors.accent[700]} />}
+              disabled={busy}
+              onPress={() => run(() => addEventTable(event.id))}
+              style={styles.addTable}
+            />
+          ) : null}
 
           {!isOpenSeating ? (
             seatingFailed ? (
@@ -1594,44 +1693,23 @@ export default function EventScreen() {
       ) : null}
 
       {/*
-        The self-serve "I'm in" action `canJoinOpenSeating` gates above --
-        rendered ahead of "Invite" below (kept, unchanged, for bringing
-        OTHERS): this one is the primary way a member says they themselves
-        are coming to an open-seating night, so it gets the primary button
-        treatment (the default variant), where "Invite" stays secondary.
+        Booking yourself in -- "Book my seat" / "Join the waitlist" -- is the
+        footer's primary action now (see `primary`), and giving up an
+        open-seating spot is the facts card's "Can't make it?". A host's
+        footer invites instead, so a host without a seat books themselves
+        here, as a secondary button: on open seating (no seat to tap), or
+        on a full game's waitlist. Otherwise they tap an Open seat.
       */}
-      {canJoinOpenSeating ? (
-        <Button
-          disabled={busy}
-          onPress={joinOpenSeating}
-          accessibilityLabel="Join"
-        >
-          Join
-        </Button>
-      ) : null}
-
-      {canLeaveOpenSeating && myBooking ? (
+      {isOrganizer && canBook && !myHoldsSeat && !myInvite && (isOpenSeating || gameFull) ? (
         <Button
           variant="secondary"
           disabled={busy}
-          onPress={() => leaveSeat(myBooking.booking_id)}
-          accessibilityLabel="Leave this game"
+          onPress={isOpenSeating ? joinOpenSeating : joinWaitlist}
+          accessibilityLabel={isOpenSeating ? 'Book my seat' : 'Join the waitlist'}
         >
-          Leave this game
+          {isOpenSeating ? 'Book my seat' : 'Join the waitlist'}
         </Button>
       ) : null}
-
-      {canBook && gameFull && !myHoldsSeat && !myInvite ? (
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onPress={joinWaitlist}
-          accessibilityLabel="Join the waitlist"
-        >
-          Join the waitlist
-        </Button>
-      ) : null}
-
       {waitlistNote ? <Text style={styles.help}>{waitlistNote}</Text> : null}
 
       {/*
@@ -1685,6 +1763,17 @@ export default function EventScreen() {
         onSeat={isOrganizer ? hostPlace : undefined}
       />
 
+      {event.status !== 'cancelled' ? (
+        warmUp ? (
+          <WarmUpCard
+            warmUp={warmUp}
+            footer={<CueCardsRow onPress={() => setCueCardsOpen(true)} />}
+          />
+        ) : (
+          <CueCardsRow standalone onPress={() => setCueCardsOpen(true)} />
+        )
+      ) : null}
+
       {/*
         The 2a options grid: the screen's secondary actions as compact
         tiles, two to a row, instead of a stack of full-width buttons. Each
@@ -1736,7 +1825,9 @@ export default function EventScreen() {
             });
           }
         }
-        if (canBringSomeone) {
+        // A host invites from the footer's "Invite players"; anyone else who
+        // may bring someone keeps this tile.
+        if (canBringSomeone && !isOrganizer) {
           tiles.push({
             key: 'invite',
             label: 'Invite',
@@ -1792,7 +1883,7 @@ export default function EventScreen() {
             .filter((id): id is string => id !== null)}
           youId={me}
           tables={tables}
-          initialTableId={null}
+          initialTableId={inviteTableId}
           onPropose={(input) => proposeBooking({ eventId, ...input })}
           onCommit={(input) => commitBooking({ eventId, ...input })}
           onClose={closeBringSomeone}
@@ -1928,13 +2019,23 @@ const styles = StyleSheet.create({
   // The header at the top, the spinner centred in what is left below it.
   loadingScreen: { flex: 1 },
   loadingBody: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  titleBlock: { gap: 8 },
+  titleBlock: { gap: 6, marginBottom: -4 },
+  // DM Serif Display 400, never bolded (design drift fixes §1.5).
   heading: {
     fontFamily: type.heading,
-    fontSize: 32,
-    lineHeight: 35,
+    fontSize: type.size.h1,
+    lineHeight: 44,
     color: colors.text,
     flexShrink: 1,
+  },
+  // §1.4: an 8px accent-2-600 dot and the words in accent-2-700.
+  hosting: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hostingDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.statusDot },
+  hostingText: {
+    fontFamily: type.bodySemiBold,
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.statusText,
   },
   row: {
     flexDirection: 'row',
@@ -1956,31 +2057,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   editPressed: { backgroundColor: colors.accent[100] },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    rowGap: 6,
-    columnGap: 16,
-  },
-  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  when: {
-    fontFamily: type.bodyRegular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.neutral[800],
-  },
-  where: {
-    fontFamily: type.bodyRegular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.neutral[800],
-  },
-  fee: {
-    fontFamily: type.bodyRegular,
-    fontSize: 16,
-    lineHeight: 22,
-    color: colors.neutral[800],
-  },
   status: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
   statusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.neutral[500] },
   statusText: {
@@ -1997,24 +2073,21 @@ const styles = StyleSheet.create({
   },
   sectionHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'baseline',
     justifyContent: 'space-between',
     gap: 8,
+    marginTop: 4,
     marginBottom: -8,
   },
-  sectionTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    gap: 8,
+  sectionTitle: {
+    fontFamily: type.heading,
+    fontSize: type.size.h3,
+    lineHeight: 34,
+    color: colors.text,
     flexShrink: 1,
   },
-  sectionTitle: {
-    fontFamily: type.bodyBold,
-    fontSize: 17,
-    color: colors.text,
-  },
   sectionMeta: {
-    fontFamily: type.bodyRegular,
+    fontFamily: type.bodySemiBold,
     fontSize: type.size.helper,
     color: colors.textMuted,
     flexShrink: 1,
@@ -2038,7 +2111,8 @@ const styles = StyleSheet.create({
   ghostPillTextLarge: { fontSize: type.size.body },
   // The pill's own side padding would push "Add table" in from the column
   // edge the heading aligns to.
-  addTable: { marginRight: -12 },
+  // Under the tables, its text lined up with the column edge.
+  addTable: { marginLeft: -12, marginTop: -8 },
   optionsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -2114,15 +2188,31 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     lineHeight: 24,
   },
-  rosterRow: {
-    flexDirection: 'row',
+  // Open seating's "Who's going": the same 56pt circles as a table's seats.
+  people: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: 12 },
+  person: { width: 64, alignItems: 'center', gap: 6 },
+  personCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.pill,
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space[2],
+    justifyContent: 'center',
   },
-  person: {
-    fontFamily: type.bodyRegular,
-    fontSize: type.size.body,
+  personInitial: { fontFamily: type.bodyBold, fontSize: 20, lineHeight: 24 },
+  personName: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    fontFamily: type.bodySemiBold,
+    fontSize: 16,
+    lineHeight: 20,
     color: colors.text,
+  },
+  personNote: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    fontFamily: type.bodyRegular,
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.textMuted,
   },
 });

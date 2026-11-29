@@ -328,7 +328,7 @@ describe('event page tip', () => {
   it('explains Join, Invite and the waitlist to a player on an open_play game', async () => {
     renderEventAsMember();
     expect(await screen.findByText('Getting a seat')).toBeTruthy();
-    expect(screen.getByText(/Tap Join, or an Empty seat/)).toBeTruthy();
+    expect(screen.getByText(/Tap Book my seat, or an Open seat/)).toBeTruthy();
     expect(screen.getByText(/Invite to bring someone along/)).toBeTruthy();
     expect(screen.getByText(/Join the waitlist/)).toBeTruthy();
   });
@@ -357,7 +357,7 @@ describe('event page tip', () => {
     renderEventAsMember();
 
     expect(await screen.findByText('Getting a seat')).toBeTruthy();
-    expect(screen.getByText(/Tap Join, or an Empty seat/)).toBeTruthy();
+    expect(screen.getByText(/Tap Book my seat, or an Open seat/)).toBeTruthy();
     expect(screen.queryByText(/Invite to bring someone along/)).toBeNull();
     expect(screen.getByText(/Join the waitlist/)).toBeTruthy();
   });
@@ -407,7 +407,7 @@ describe('new game tip', () => {
     fetchClub.mockResolvedValue({ ...CLUB, advanced_enabled: true });
     renderNewGameAsHost();
     expect(await screen.findByText('Setting up a game')).toBeTruthy();
-    expect(screen.getByText(/Players pick an Empty seat, and can save seats/)).toBeTruthy();
+    expect(screen.getByText(/Players pick an Open seat, and can save seats/)).toBeTruthy();
     expect(screen.getByText(/Open seating: players tap Join/)).toBeTruthy();
     // Not the bare /Cost to play/ the brief's sample code uses: the form's
     // own "Cost to play" field label (components/TextField.tsx renders

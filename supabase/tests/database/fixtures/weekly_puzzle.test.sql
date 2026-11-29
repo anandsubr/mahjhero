@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(19);
+select plan(29);
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('aaaaaaaa-0000-0000-0000-00000000f501', 'pz-admin@example.com', now()),
@@ -19,19 +19,34 @@ grant all on night to authenticated, service_role;
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000f501", "role": "authenticated"}';
 select lives_ok($$
-  insert into public.puzzles (tiles, question, options, answer, explanation, author, publish_on) values
-    (array['2B','2B','J','5D'], 'Old puzzle?', array['A','B'], 0, 'Old.', 'Ada', current_date - 30),
-    (array['N','E','W','S','GD'], 'Which wind is missing?', array['North','East','South','None'], 3, 'All four are there.', 'Ada', current_date - 2),
-    (array['F'], 'Future puzzle?', array['A','B'], 1, 'Later.', 'Ada', current_date + 60)
-$$, 'an admin can write puzzles');
+  insert into public.puzzles (tiles, question, answer, explanation, author, publish_on) values
+    (array['2B','2B','J','5D'], 'Old puzzle?', 0, 'Old.', 'Ada', current_date - 30),
+    (array['F'], 'Future puzzle?', 0, 'Later.', 'Ada', current_date + 60)
+$$, 'an admin can write puzzles, title optional');
+select lives_ok($$
+  insert into public.puzzles (title, tiles, question, answer, explanation, author, publish_on) values
+    ('Missing wind', array['N','E','W','S','GD'], 'Which tile is not a wind?', 4, 'Green is a dragon.', 'Ada', current_date - 2)
+$$, 'with a title');
+select is(
+  (select title from public.puzzles where question = 'Old puzzle?'), '',
+  'a puzzle without a title has an empty one');
 select throws_ok($$
-  insert into public.puzzles (tiles, question, options, answer, publish_on)
-  values (array['10B'], 'Bad tile', array['A','B'], 0, current_date)
+  insert into public.puzzles (tiles, question, answer, publish_on)
+  values (array['10B'], 'Bad tile', 0, current_date)
 $$, '23514', null, 'tile codes are checked');
 select throws_ok($$
-  insert into public.puzzles (tiles, question, options, answer, publish_on)
-  values (array['1B'], 'Bad answer', array['A','B'], 2, current_date)
-$$, '23514', null, 'the answer must be one of the options');
+  insert into public.puzzles (tiles, question, answer, publish_on)
+  values (array['1B','2B'], 'Bad answer', 2, current_date)
+$$, '23514', null, 'the answer must be one of the tiles');
+select throws_ok($$
+  insert into public.puzzles (tiles, question, answer, publish_on)
+  values (array['1B'], 'Negative answer', -1, current_date)
+$$, '23514', null, 'and not before the first');
+select throws_ok($$
+  insert into public.puzzles (title, tiles, question, answer, publish_on)
+  values (repeat('x', 41), array['1B'], 'Long title', 0, current_date)
+$$, '23514', null, 'a title is at most 40 characters');
+select hasnt_column('public', 'puzzles', 'options', 'puzzles have no written options');
 
 -- ---- Nobody else reads the table -------------------------------------------
 set local request.jwt.claims = '{"sub": "bbbbbbbb-0000-0000-0000-00000000f502", "role": "authenticated"}';
@@ -50,10 +65,19 @@ from public.create_mahj_night('Puzzle Night', current_date + 7, '19:00', 180, '1
 
 select is(
   public.warm_up_for_event((select event_id from night)) ->> 'question',
-  'Which wind is missing?', 'the game gets the newest puzzle published by its date');
+  'Which tile is not a wind?', 'the game gets the newest puzzle published by its date');
+select is(
+  public.warm_up_for_event((select event_id from night)) ->> 'title',
+  'Missing wind', 'with its title');
+select is(
+  public.warm_up_for_event((select event_id from night)) -> 'tiles',
+  '["N", "E", "W", "S", "GD"]'::jsonb, 'and its tiles');
 select ok(
-  not (public.warm_up_for_event((select event_id from night)) ? 'answer'),
-  'before the game the answer is hidden');
+  not (public.warm_up_for_event((select event_id from night)) ? 'options'),
+  'and no options');
+select ok(
+  not (public.warm_up_for_event((select event_id from night)) ?| array['answer', 'explanation']),
+  'before the game the answer and explanation are hidden');
 select is(
   public.warm_up_for_event((select event_id from night)) ->> 'revealed',
   'false', 'and it says so');
@@ -66,7 +90,7 @@ select is(
 set local role service_role;
 select is(
   public.night_warm_up((select link_token from night)) ->> 'question',
-  'Which wind is missing?', 'the public night page gets it through the service role');
+  'Which tile is not a wind?', 'the public night page gets it through the service role');
 
 reset role;
 update public.events set starts_at = now() - interval '1 hour', ends_at = now() + interval '2 hours'
@@ -74,10 +98,22 @@ update public.events set starts_at = now() - interval '1 hour', ends_at = now() 
 set local role service_role;
 select is(
   public.event_warm_up((select event_id from night)) ->> 'answer',
-  '3', 'once the game starts, the answer is revealed');
+  '4', 'once the game starts, the answer (a tile index) is revealed');
 select is(
   public.event_warm_up((select event_id from night)) ->> 'explanation',
-  'All four are there.', 'with its explanation');
+  'Green is a dragon.', 'with its explanation');
+select is(
+  public.event_warm_up((select event_id from night)) ->> 'revealed',
+  'true', 'and it says so');
+
+reset role;
+update public.events set status = 'cancelled' where id = (select event_id from night);
+set local role service_role;
+select is(
+  public.event_warm_up((select event_id from night)), null,
+  'a cancelled game has no warm-up');
+reset role;
+update public.events set status = 'published' where id = (select event_id from night);
 
 -- ---- Groups can turn it off ---------------------------------------------------
 reset role;

@@ -174,6 +174,23 @@ vi.mock('../../lib/rounds', async (importOriginal) => {
   };
 });
 
+const fetchVenuePlace = vi.fn();
+const shareGame = vi.fn();
+
+vi.mock('../../lib/game-page', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/game-page')>();
+  return {
+    ...actual,
+    fetchVenuePlace: (...args: unknown[]) => fetchVenuePlace(...args),
+    shareGame: (...args: unknown[]) => shareGame(...args),
+  };
+});
+
+vi.mock('../../lib/puzzles', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/puzzles')>();
+  return { ...actual, fetchWarmUp: vi.fn(async () => null) };
+});
+
 import EventScreen from '../clubs/[id]/events/[eventId]/index';
 
 const CLUB = {
@@ -304,6 +321,8 @@ function liveEvent() {
 }
 
 beforeEach(() => {
+  fetchVenuePlace.mockResolvedValue({ address: '12 Elm St', locality: 'Newton' });
+  shareGame.mockResolvedValue('copied');
   vi.clearAllMocks();
   canGoBack.mockReturnValue(true);
   for (const key of Object.keys(searchParams)) delete searchParams[key];
@@ -490,18 +509,24 @@ describe('screen chrome', () => {
     expect(replace).toHaveBeenCalledWith('/clubs/club-1/games');
   });
 
-  it("shows the club as a tile with its name in a pill below, matching the Club Dashboard header exactly", async () => {
+  // The v3 header: the group as a mini tile and its name, and a share
+  // button on the right.
+  it('shows the group as a mini tile with its name, and a share button', async () => {
     render(<EventScreen />);
     await screen.findByText(CLUB.name);
-    // The `section-tile` wrapper this test used to scope through is gone —
-    // this screen no longer builds its own tile row; it renders the same
-    // `DashboardHeader` "Your club" shape Club Dashboard and Club Edit do,
-    // and `thread-avatar-club-tile` alone is already a specific enough
-    // selector (it's a single, uniquely-testID'd element, not one of
-    // several decorative tiles on the page that needs disambiguating).
-    expect(screen.getByTestId('thread-avatar-club-tile')).toBeTruthy();
-    // No "+" — this screen has nothing equivalent to "add a game" here.
+    expect(screen.getByTestId('game-header-group-tile')).toBeTruthy();
+    expect(screen.getByTestId('game-header-group').textContent).toBe(CLUB.name);
     expect(screen.queryByRole('button', { name: 'Add a game' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share this game' }));
+    await vi.waitFor(() =>
+      expect(shareGame).toHaveBeenCalledWith(
+        'Thursday Mahjong',
+        expect.stringContaining('/clubs/club-1/events/event-1'),
+      ),
+    );
+    // On web the link is copied, and the header says so for a moment.
+    expect(await screen.findByText('Link copied.')).toBeTruthy();
   });
 });
 
@@ -531,9 +556,10 @@ describe('member view: what is shown, and what is not', () => {
 
   it('renders the event time in the club timezone, not the device/process one', async () => {
     fetchClub.mockResolvedValue(TOKYO_CLUB);
-    const { formatEventWhen } = await import('../../lib/events');
-    const tokyoWhen = formatEventWhen(EVENT.starts_at, 'Asia/Tokyo');
-    const newYorkWhen = formatEventWhen(EVENT.starts_at, 'America/New_York');
+    // The facts card puts the time on its own line, in lower case.
+    const { formatEventTime } = await import('../../lib/events');
+    const tokyoWhen = formatEventTime(EVENT.starts_at, 'Asia/Tokyo').toLowerCase();
+    const newYorkWhen = formatEventTime(EVENT.starts_at, 'America/New_York').toLowerCase();
     // Guards the fixture itself: if these ever matched, the assertion below
     // would pass regardless of which timezone the screen actually used.
     expect(tokyoWhen).not.toBe(newYorkWhen);
@@ -571,7 +597,9 @@ describe('member view: what is shown, and what is not', () => {
       { id: 'table-1', label: 'Table 1', skill_tier: 'advanced' as const, capacity: 4, position: 1 },
     ]);
     render(<EventScreen />);
-    expect(await screen.findByText('Table 1')).toBeTruthy();
+    // One table: the section is "The table" and the card names only its level.
+    expect(await screen.findByText('The table')).toBeTruthy();
+    expect(screen.getByTestId('table-table-1')).toBeTruthy();
     expect(screen.getByText('Advanced')).toBeTruthy();
     // No tier chip buttons -- a member cannot retier a table.
     expect(screen.queryByLabelText('Table 1: Any level')).toBeNull();
@@ -591,13 +619,16 @@ describe('member view: what is shown, and what is not', () => {
       { id: 'table-2', label: 'Table 2', skill_tier: 'beginner' as const, capacity: 6, position: 2 },
     ]);
     render(<EventScreen />);
-    expect(await screen.findByText('2 tables · 10 seats')).toBeTruthy();
+    expect(await screen.findByText('Tables')).toBeTruthy();
+    expect(screen.getByText('0 of 10 seats')).toBeTruthy();
   });
 
-  it('says "1 table", not "1 tables", for a game with one', async () => {
+  it('heads a one-table game "The table", with its seats', async () => {
     fetchEventTables.mockResolvedValue([TABLE_1]);
     render(<EventScreen />);
-    expect(await screen.findByText('1 table · 4 seats')).toBeTruthy();
+    expect(await screen.findByText('The table')).toBeTruthy();
+    expect(screen.getByText('0 of 4 seats')).toBeTruthy();
+    expect(screen.queryByText('Table 1')).toBeNull();
   });
 
   it('offers no organizer controls at all', async () => {
@@ -633,7 +664,7 @@ describe('member view: what is shown, and what is not', () => {
       },
     ]);
     render(<EventScreen />);
-    expect(await screen.findByText('Ravi K.')).toBeTruthy();
+    expect(await screen.findByText('Ravi')).toBeTruthy();
     expect(screen.queryByLabelText("Manage Ravi K.'s seat")).toBeNull();
     expect(screen.queryByText('Move to Table 2')).toBeNull();
     expect(screen.queryByLabelText('Remove Ravi K. from this game')).toBeNull();
@@ -720,7 +751,12 @@ describe('member view: what is shown, and what is not', () => {
     const leaves = Array.from(container.querySelectorAll('*')).filter(
       (el) => el.children.length === 0 && (el.textContent ?? '').trim().length > 0,
     );
-    const text = leaves.map((el) => el.textContent).join(' | ');
+    // The one exception: the footer's "Book my seat" (design drift fixes
+    // §2.4.7 names it), the screen's primary action for a member not yet in.
+    const text = leaves
+      .map((el) => el.textContent)
+      .filter((label) => label !== 'Book my seat')
+      .join(' | ');
     expect(text).not.toMatch(/\bbook\b/i);
     expect(text).not.toMatch(/\breserve\b/i);
     expect(text).not.toMatch(/\bclaim\b/i);
@@ -783,7 +819,7 @@ describe('invite-only headcount view', () => {
         "8 people have accepted. You won't see who else is playing until you have a seat.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByText('Table 1')).toBeNull();
+    expect(screen.queryByTestId('table-table-1')).toBeNull();
     expect(screen.queryByText('Nobody has booked yet.')).toBeNull();
   });
 
@@ -824,7 +860,7 @@ describe('invite-only headcount view', () => {
         "3 people have accepted. You'll see who else is playing once you accept.",
       ),
     ).toBeTruthy();
-    expect(screen.queryByText('Table 1')).toBeNull();
+    expect(screen.queryByTestId('table-table-1')).toBeNull();
   });
 
   it('reveals the full table view to a confirmed member, even before they are placed at a table', async () => {
@@ -834,7 +870,7 @@ describe('invite-only headcount view', () => {
     fetchEventAcceptedCount.mockResolvedValue(8);
     render(<EventScreen />);
 
-    expect(await screen.findByText('Table 1')).toBeTruthy();
+    expect(await screen.findByTestId('table-table-1')).toBeTruthy();
     expect(screen.queryByText(/people have accepted/)).toBeNull();
   });
 
@@ -846,7 +882,7 @@ describe('invite-only headcount view', () => {
     fetchEventAcceptedCount.mockResolvedValue(8);
     render(<EventScreen />);
 
-    expect(await screen.findByText('Table 1')).toBeTruthy();
+    expect(await screen.findByTestId('table-table-1')).toBeTruthy();
     expect(screen.queryByText(/people have accepted/)).toBeNull();
   });
 
@@ -856,7 +892,7 @@ describe('invite-only headcount view', () => {
     fetchEventAcceptedCount.mockResolvedValue(8);
     render(<EventScreen />);
 
-    expect(await screen.findByText('Table 1')).toBeTruthy();
+    expect(await screen.findByTestId('table-table-1')).toBeTruthy();
     expect(screen.queryByText(/people have accepted/)).toBeNull();
   });
 });
@@ -1361,7 +1397,8 @@ describe('organizer view', () => {
       render(<EventScreen />);
       await screen.findByText('Thursday Mahjong');
 
-      fireEvent.click(screen.getByRole('button', { name: 'Invite' }));
+      // A host invites from the footer's primary action.
+      fireEvent.click(screen.getByRole('button', { name: 'Invite players' }));
       const sheet = await screen.findByTestId('bring-someone-sheet');
 
       expect(sheet.textContent).toContain("Who's coming?");
@@ -1885,7 +1922,9 @@ describe('open seating', () => {
     fetchEventSeating.mockResolvedValue([SIGNED_UP_PRIYA]);
     render(<EventScreen />);
     expect(await screen.findByText('1 signed up')).toBeTruthy();
-    expect(screen.queryByText(/table/i)).toBeNull();
+    expect(screen.getByText("Who's going")).toBeTruthy();
+    expect(screen.queryByText(/^\d+ (of \d+ )?seats?$/)).toBeNull();
+    expect(screen.queryByText(/^Tables?$|^The table$/)).toBeNull();
   });
 
   it('appends the cap once the event is capped', async () => {
@@ -1900,14 +1939,16 @@ describe('open seating', () => {
     fetchEventSeating.mockResolvedValue([SIGNED_UP_PRIYA, SIGNED_UP_SAM]);
     render(<EventScreen />);
 
-    expect(await screen.findByText('Priya Nair')).toBeTruthy();
-    expect(screen.getByText('Sam T.')).toBeTruthy();
+    // First names under the circles; full names for a screen reader.
+    expect(await screen.findByText('Priya')).toBeTruthy();
+    expect(screen.getByText('Sam')).toBeTruthy();
+    expect(screen.getByLabelText('Priya Nair, group of 2')).toBeTruthy();
     // One "Group of 2" badge per person in the party -- both Priya and Sam
     // share `group_id`, so both rows get the badge.
     expect(screen.getAllByText('Group of 2')).toHaveLength(2);
 
     // No seat grid at all: no table card, no seat-tap affordances.
-    expect(screen.queryByText('Table 1')).toBeNull();
+    expect(screen.queryByTestId(/^table-/)).toBeNull();
     expect(screen.queryByLabelText(/Take a seat/)).toBeNull();
     expect(screen.queryByLabelText(/Manage .*'s seat/)).toBeNull();
   });
@@ -1916,7 +1957,7 @@ describe('open seating', () => {
     fetchEvent.mockResolvedValue(OPEN_SEATING_EVENT);
     fetchEventSeating.mockResolvedValue([SIGNED_UP_PRIYA]);
     render(<EventScreen />);
-    expect(await screen.findByText('Priya Nair')).toBeTruthy();
+    expect(await screen.findByText('Priya')).toBeTruthy();
     expect(screen.queryByText(/^Group of/)).toBeNull();
   });
 
@@ -2095,13 +2136,13 @@ describe('open seating', () => {
   // `bookSeat(null)` -- the same tableless path "Join the waitlist" below
   // already calls -- so these tests are really about the button's gating,
   // not a new booking code path.
-  describe('the "Join" button (self-serve, open seating)', () => {
+  describe('the footer\'s "Book my seat" (self-serve)', () => {
     it('books just the viewer via the tableless commitBooking path when tapped', async () => {
       fetchEvent.mockResolvedValue(OPEN_SEATING_EVENT);
       fetchEventSeating.mockResolvedValue([]);
       render(<EventScreen />);
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Join' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Book my seat' }));
       await vi.waitFor(() =>
         expect(commitBooking).toHaveBeenCalledWith({
           eventId: 'event-1',
@@ -2115,28 +2156,46 @@ describe('open seating', () => {
       await vi.waitFor(() => expect(fetchEventSeating).toHaveBeenCalledTimes(2));
     });
 
-    it('does not show Join for a member who already holds a booking', async () => {
+    it('does not show Book my seat for a member who already holds a booking', async () => {
       fetchEvent.mockResolvedValue(OPEN_SEATING_EVENT);
       fetchEventSeating.mockResolvedValue([
         { ...SIGNED_UP_PRIYA, booking_id: 'b-me', profile_id: 'test-user' },
       ]);
       render(<EventScreen />);
       await screen.findByText('Thursday Mahjong');
-      expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Book my seat' })).toBeNull();
     });
 
-    // Regression guard: the assigned-tables path (every current club) must
-    // render exactly as before -- no "Join" button appears there, only the
-    // per-table seat grid's own tap-to-book affordance.
-    it('does not show Join on an assigned-tables event', async () => {
+    // Assigned tables too (v3): it takes a seat at the first table with room,
+    // the same as tapping one of its Open seats.
+    it('books a seat at the first open table on an assigned-tables event', async () => {
       fetchEventTables.mockResolvedValue([TABLE_1]);
       fetchEventSeating.mockResolvedValue([]);
       render(<EventScreen />);
-      await screen.findByText('Thursday Mahjong');
-      expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: 'Book my seat' }));
+      await vi.waitFor(() =>
+        expect(commitBooking).toHaveBeenCalledWith({
+          eventId: 'event-1',
+          players: ['test-user'],
+          preferredTableId: 'table-1',
+          allowSplit: true,
+        }),
+      );
     });
 
-    it('does not show Join once the game has already started', async () => {
+    it('offers no primary action to a member who already has a seat', async () => {
+      fetchEventTables.mockResolvedValue([TABLE_1]);
+      fetchEventSeating.mockResolvedValue([
+        { ...SIGNED_UP_PRIYA, booking_id: 'b-me', profile_id: 'test-user', event_table_id: 'table-1' },
+      ]);
+      render(<EventScreen />);
+      await screen.findByText('Thursday Mahjong');
+      expect(screen.queryByRole('button', { name: 'Book my seat' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Join the waitlist' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Invite players' })).toBeNull();
+    });
+
+    it('does not show Book my seat once the game has already started', async () => {
       fetchEvent.mockResolvedValue({
         ...OPEN_SEATING_EVENT,
         starts_at: new Date(Date.now() - 60_000).toISOString(),
@@ -2144,10 +2203,10 @@ describe('open seating', () => {
       fetchEventSeating.mockResolvedValue([]);
       render(<EventScreen />);
       await screen.findByText('Thursday Mahjong');
-      expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Book my seat' })).toBeNull();
     });
 
-    it('does not show Join on a cancelled (not published) game', async () => {
+    it('does not show Book my seat on a cancelled (not published) game', async () => {
       fetchEvent.mockResolvedValue({
         ...OPEN_SEATING_EVENT,
         status: 'cancelled' as const,
@@ -2155,7 +2214,7 @@ describe('open seating', () => {
       fetchEventSeating.mockResolvedValue([]);
       render(<EventScreen />);
       await screen.findByText('Thursday Mahjong');
-      expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Book my seat' })).toBeNull();
     });
   });
 
@@ -2164,15 +2223,23 @@ describe('open seating', () => {
   // tapping your own occupied seat (SeatGrid's panel), but open seating has
   // no seat grid to tap. Routed through the same `leaveSeat`/`cancelBooking`
   // path that seat grid's own panel already calls.
-  describe('the "Leave this game" button (open seating)', () => {
-    it('shows for a viewer with a confirmed open-seating booking, and cancels it when tapped', async () => {
+  // v3: the facts card's quiet "Can't make it?", which asks once before
+  // giving up the seat.
+  describe('"Can\'t make it?" (giving up your own seat)', () => {
+    it('shows for a viewer with a confirmed open-seating booking, and cancels it once confirmed', async () => {
       fetchEvent.mockResolvedValue(OPEN_SEATING_EVENT);
       fetchEventSeating.mockResolvedValue([
         { ...SIGNED_UP_PRIYA, booking_id: 'b-me', profile_id: 'test-user' },
       ]);
       render(<EventScreen />);
 
-      fireEvent.click(await screen.findByRole('button', { name: 'Leave this game' }));
+      fireEvent.click(await screen.findByRole('button', { name: "Can't make it?" }));
+      expect(cancelBooking).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'Keep my seat' }));
+      expect(screen.queryByRole('button', { name: 'Leave this game' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: "Can't make it?" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Leave this game' }));
       await vi.waitFor(() => expect(cancelBooking).toHaveBeenCalledWith('b-me'));
     });
 
@@ -2199,17 +2266,16 @@ describe('open seating', () => {
       expect(screen.queryByRole('button', { name: 'Leave this game' })).toBeNull();
     });
 
-    // Regression guard: assigned-tables events keep their existing
-    // tap-your-seat panel as the only way to leave; this button is
-    // open-seating-only.
-    it('does not show on an assigned-tables event', async () => {
+    // Assigned tables get it too, alongside the tap-your-seat sheet.
+    it('shows on an assigned-tables event as well', async () => {
       fetchEventTables.mockResolvedValue([TABLE_1]);
       fetchEventSeating.mockResolvedValue([
         { ...SIGNED_UP_PRIYA, booking_id: 'b-me', profile_id: 'test-user', event_table_id: 'table-1' },
       ]);
       render(<EventScreen />);
-      await screen.findByText('Thursday Mahjong');
-      expect(screen.queryByRole('button', { name: 'Leave this game' })).toBeNull();
+      fireEvent.click(await screen.findByRole('button', { name: "Can't make it?" }));
+      fireEvent.click(screen.getByRole('button', { name: 'Leave this game' }));
+      await vi.waitFor(() => expect(cancelBooking).toHaveBeenCalledWith('b-me'));
     });
 
     it('does not show once the game has already started', async () => {
@@ -2328,7 +2394,7 @@ describe('game invites', () => {
     fetchRoster.mockResolvedValue(HOST_ROSTER_WITH_RAVI);
     fetchEventSeating.mockResolvedValue([INVITED_RAVI]);
     render(<EventScreen />);
-    expect(await screen.findByText('Ravi K.')).toBeTruthy();
+    expect(await screen.findByText('Ravi')).toBeTruthy();
     expect(screen.getByText('Invited')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Manage the invite for Ravi K.'));
     fireEvent.click(screen.getByLabelText('Withdraw the invite to Ravi K.'));
@@ -2358,7 +2424,7 @@ describe('game invites', () => {
     fetchRoster.mockResolvedValue(ROSTER_WITH_RAVI);
     fetchEventSeating.mockResolvedValue([SEATED_ADA, SEATED_RAVI]);
     render(<EventScreen />);
-    await screen.findByText('Ravi K.');
+    await screen.findByText('Ravi');
     expect(screen.queryByText(/invited$/)).toBeNull();
   });
 
@@ -2398,5 +2464,123 @@ describe('an unnamed game', () => {
     fetchEvent.mockResolvedValue({ ...EVENT, title: null });
     render(<EventScreen />);
     expect(await screen.findByRole('button', { name: 'Edit Open play' })).toBeTruthy();
+  });
+});
+
+// The v3 layout (design drift fixes §2.4): the hosting label, the facts
+// card's links, the footer's primary action and a host's tap on an Open seat.
+describe('game screen v3', () => {
+  const seated = (id: string, profile: string, name: string, tableId = 'table-1') => ({
+    ...SEATED_ADA,
+    booking_id: id,
+    group_id: `g-${id}`,
+    profile_id: profile,
+    display_name: name,
+    booked_by: profile,
+    booked_by_name: name,
+    event_table_id: tableId,
+  });
+
+  it('says "You\'re hosting" to a host, and nothing to a member', async () => {
+    fetchRoster.mockResolvedValue(HOST_ROLE);
+    const { unmount } = render(<EventScreen />);
+    expect(await screen.findByText("You're hosting")).toBeTruthy();
+    unmount();
+
+    fetchRoster.mockResolvedValue(MEMBER_ROLE);
+    render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    expect(screen.queryByText("You're hosting")).toBeNull();
+  });
+
+  it('puts when and where in the facts card, with Directions to the address', async () => {
+    const { Linking } = await import('react-native');
+    const openURL = vi.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    render(<EventScreen />);
+    const facts = await screen.findByTestId('game-facts');
+    expect(facts.textContent).toContain('The Annexe');
+    expect(await screen.findByText('Newton')).toBeTruthy();
+    expect(fetchVenuePlace).toHaveBeenCalledWith('venue-1');
+
+    fireEvent.click(screen.getByRole('link', { name: 'Directions to The Annexe' }));
+    expect(openURL).toHaveBeenCalledWith(
+      'https://www.google.com/maps/search/?api=1&query=12%20Elm%20St%2C%20Newton',
+    );
+  });
+
+  it('opens the calendar choices from the facts card', async () => {
+    render(<EventScreen />);
+    await screen.findByTestId('game-facts');
+    expect(screen.queryByTestId('calendar-options')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add to calendar' }));
+    expect(screen.getByTestId('calendar-options')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Google Calendar' })).toBeTruthy();
+  });
+
+  it('offers no Add to calendar or Directions on a cancelled game', async () => {
+    fetchEvent.mockResolvedValue({ ...EVENT, status: 'cancelled' as const });
+    render(<EventScreen />);
+    await screen.findByTestId('game-facts');
+    expect(screen.queryByRole('button', { name: 'Add to calendar' })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Directions/ })).toBeNull();
+  });
+
+  it('offers "Join the waitlist" in the footer once every seat is taken', async () => {
+    fetchEventTables.mockResolvedValue([TABLE_1]);
+    fetchEventSeating.mockResolvedValue([
+      seated('b1', 'p1', 'Ravi K.'),
+      seated('b2', 'p2', 'Mei L.'),
+      seated('b3', 'p3', 'Jo T.'),
+      seated('b4', 'p4', 'Sam P.'),
+    ]);
+    render(<EventScreen />);
+    expect(await screen.findByRole('button', { name: 'Join the waitlist' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Book my seat' })).toBeNull();
+    expect(screen.getByText('4 of 4 seats')).toBeTruthy();
+  });
+
+  it('lets a seated host invite someone to a table by tapping its Open seat', async () => {
+    fetchRoster.mockResolvedValue(HOST_ROLE);
+    fetchEventTables.mockResolvedValue([TABLE_1]);
+    fetchEventSeating.mockResolvedValue([seated('b1', 'test-user', 'Ada')]);
+    render(<EventScreen />);
+    const openSeats = await screen.findAllByRole('button', { name: 'Invite someone to Table 1' });
+    expect(openSeats).toHaveLength(3);
+    fireEvent.click(openSeats[0]);
+    expect(await screen.findByTestId('bring-someone-sheet')).toBeTruthy();
+  });
+
+  it('keeps the warm-up and the cue cards row off a cancelled game', async () => {
+    fetchEvent.mockResolvedValue({ ...EVENT, status: 'cancelled' as const });
+    render(<EventScreen />);
+    await screen.findByTestId('game-facts');
+    expect(screen.queryByRole('button', { name: 'Open cue cards' })).toBeNull();
+  });
+
+  it('shows the cue cards row on its own when there is no warm-up', async () => {
+    render(<EventScreen />);
+    await screen.findByTestId('game-facts');
+    expect(screen.getByRole('button', { name: 'Open cue cards' }).textContent).toBe(
+      'Cue cards for the table',
+    );
+  });
+});
+
+describe('game screen v3: a host without a seat', () => {
+  it('can still join a full game\'s waitlist', async () => {
+    fetchRoster.mockResolvedValue(HOST_ROLE);
+    fetchEventTables.mockResolvedValue([{ ...TABLE_1, capacity: 1 }]);
+    fetchEventSeating.mockResolvedValue([
+      { ...SEATED_ADA, booking_id: 'b9', profile_id: 'p9', display_name: 'Kim', booked_by: 'p9' },
+    ]);
+    render(<EventScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Join the waitlist' }));
+    await vi.waitFor(() =>
+      expect(commitBooking).toHaveBeenCalledWith(
+        expect.objectContaining({ players: ['test-user'], preferredTableId: null }),
+      ),
+    );
+    // The footer still invites.
+    expect(screen.getByRole('button', { name: 'Invite players' })).toBeTruthy();
   });
 });

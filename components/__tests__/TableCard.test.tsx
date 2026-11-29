@@ -39,7 +39,7 @@ describe('TableCard', () => {
     );
     expect(screen.getByText('Table 2')).toBeTruthy();
     expect(screen.getByText('Advanced')).toBeTruthy();
-    expect(screen.getByText('1 of 4 seated')).toBeTruthy();
+    expect(screen.getByText('1 of 4 seats')).toBeTruthy();
     // Assert that seats-free text is no longer rendered
     expect(screen.queryByText(/seats? free/)).toBeNull();
   });
@@ -53,9 +53,9 @@ describe('TableCard', () => {
         onTakeSeat={vi.fn()}
       />,
     );
-    // Your own name, with "You" on the seat's second line.
-    expect(screen.getByText('Ravi K.')).toBeTruthy();
-    expect(screen.getByText('You')).toBeTruthy();
+    // Your own first name under the circle; "(you)" for a screen reader.
+    expect(screen.getByText('Ravi')).toBeTruthy();
+    expect(screen.getByLabelText('Ravi K. (you)')).toBeTruthy();
   });
 
   it('says who booked a seat for somebody else', () => {
@@ -240,9 +240,9 @@ describe('TableCard: held seats (game invites)', () => {
 
   it('draws a held seat after the confirmed ones, named, with an Invited tag', () => {
     render(<TableCard table={table} occupants={[...occupants, heldInvite]} youId="p9" />);
-    expect(screen.getByText('Owen B.')).toBeTruthy();
+    expect(screen.getByText('Owen')).toBeTruthy();
     expect(screen.getByText('Invited')).toBeTruthy();
-    expect(screen.getAllByText('Empty')).toHaveLength(2);
+    expect(screen.getAllByText('Open')).toHaveLength(2);
   });
 
   it('draws an anonymous held seat for a viewer who may not see the name', () => {
@@ -254,7 +254,7 @@ describe('TableCard: held seats (game invites)', () => {
       />,
     );
     expect(screen.getAllByText('Invited')).toHaveLength(1);
-    expect(screen.getAllByText('Empty')).toHaveLength(2);
+    expect(screen.getAllByText('Open')).toHaveLength(2);
   });
 
   it('lets an organizer withdraw a held seat', () => {
