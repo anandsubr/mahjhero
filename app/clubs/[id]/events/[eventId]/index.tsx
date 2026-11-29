@@ -19,6 +19,7 @@ import RoundTimer from '../../../../../components/RoundTimer';
 import AddToCalendar from '../../../../../components/AddToCalendar';
 import CueCardDrawer, { CueCardsButton } from '../../../../../components/CueCardDrawer';
 import WarmUpCard from '../../../../../components/WarmUpCard';
+import ThemeBand from '../../../../../components/hub/ThemeBand';
 import { fetchWarmUp, type WarmUp } from '../../../../../lib/puzzles';
 import { loadCueCardsAutoOpened, markCueCardsAutoOpened, shouldAutoOpen } from '../../../../../lib/cue-cards';
 import { appOrigin } from '../../../../../lib/mahj-nights';
@@ -104,6 +105,7 @@ import { useSession } from '../../../../../lib/session';
 import { supabase } from '../../../../../lib/supabase';
 import { addHours } from '../../../../../lib/time';
 import { colors, radius, space, type } from '../../../../../lib/theme';
+import { findTheme } from '../../../../../lib/themes';
 
 /**
  * The member-facing view of one game. What a member sees: the time and
@@ -1103,6 +1105,15 @@ export default function EventScreen() {
         ) : null
       }
     >
+      {/*
+        The group's theme (batch 4a), as the same band the group's hub
+        header shows, so a game reads as part of its group. No theme, or one
+        this build doesn't know, draws nothing.
+      */}
+      {(() => {
+        const theme = findTheme(club.theme_id);
+        return theme ? <ThemeBand theme={theme} /> : null;
+      })()}
       <View style={styles.titleBlock}>
         <View style={styles.row}>
           <View style={styles.titleRow}>
