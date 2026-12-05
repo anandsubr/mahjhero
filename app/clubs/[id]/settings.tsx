@@ -10,6 +10,7 @@ import ClubCodeField from '../../../components/home/ClubCodeField';
 import ClubCover from '../../../components/hub/ClubCover';
 import ThemeSettingsSection from '../../../components/hub/ThemeSettingsSection';
 import { setPuzzleEnabled } from '../../../lib/puzzles';
+import { setHostsRotate } from '../../../lib/host-rotation';
 import Screen from '../../../components/Screen';
 import TextField from '../../../components/TextField';
 import Toggle from '../../../components/Toggle';
@@ -258,6 +259,17 @@ export default function ClubSettingsScreen() {
     patchClub({ puzzle_enabled: next });
   }
 
+  async function onToggleHostsRotate(next: boolean) {
+    if (!club) return;
+    setError(null);
+    const { error: toggleError } = await setHostsRotate(club.id, next);
+    if (toggleError) {
+      setError(toggleError);
+      return;
+    }
+    patchClub({ hosts_rotate: next });
+  }
+
   async function onToggleAdvanced(next: boolean) {
     if (advancedBusyRef.current) return;
     advancedBusyRef.current = true;
@@ -436,6 +448,15 @@ export default function ClubSettingsScreen() {
           value={club.puzzle_enabled !== false}
           onValueChange={onTogglePuzzle}
           accessibilityLabel="Show a warm-up puzzle on game pages"
+        />
+      </View>
+
+      <View style={styles.gameModeRow}>
+        <Text style={styles.help}>Hosts rotate</Text>
+        <Toggle
+          value={club.hosts_rotate === true}
+          onValueChange={onToggleHostsRotate}
+          accessibilityLabel="Hosts rotate"
         />
       </View>
 

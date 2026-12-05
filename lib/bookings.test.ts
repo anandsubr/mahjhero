@@ -889,6 +889,32 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
     // reaches this module's GENERIC_ERROR fallback either.
     'That person is already in this club':
       'raised by create_club_invite — mapped directly in lib/clubs.ts createInvite, not through this module',
+
+    // --- Host rotation (20261205100000_host_rotation.sql): not this
+    // module's. lib/host-rotation.ts maps these by SQLSTATE code. ---
+    'place name must be 1 to 80 characters':
+      'raised by join_host_rotation/update_my_home_place — lib/host-rotation.ts maps it by code 22023',
+    'address must be at most 200 characters':
+      'raised by join_host_rotation/update_my_home_place — lib/host-rotation.ts maps it by code 22023',
+    'town must be at most 80 characters':
+      'raised by join_host_rotation/update_my_home_place — lib/host-rotation.ts maps it by code 22023',
+    'already in the rotation':
+      'raised by join_host_rotation — lib/host-rotation.ts maps it by code 23505',
+    'not in the rotation':
+      'raised by update_my_home_place/move_in_host_rotation — lib/host-rotation.ts maps it by code P0002',
+    'position out of range':
+      'raised by move_in_host_rotation — lib/host-rotation.ts maps it by code 22023',
+    'event host turn cannot be changed directly':
+      'trigger (events_guard_host_turn) on public.events — only the host-ask functions write those columns',
+    // Host asks (20261205110000_host_turn_asks.sql): no client wrapper yet.
+    'you are not being asked to host this game':
+      'raised by the host-ask accept/pass functions — no client wrapper in this module',
+    'this game has already started':
+      'raised by the host-ask accept/pass functions — no client wrapper in this module',
+    'hosts do not rotate in this group':
+      'raised by the host-ask functions — no client wrapper in this module',
+    'only the next game without a host can be asked':
+      'raised by the host-ask functions — no client wrapper in this module',
   };
 
   function distinctRaisedMessages(): string[] {
