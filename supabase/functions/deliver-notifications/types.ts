@@ -24,7 +24,8 @@ export type OutboxKind =
   | 'booking_invite_withdrawn'
   | 'booking_cancelled_by_member'
   | 'night_interest'
-  | 'join_request';
+  | 'join_request'
+  | 'host_turn';
 
 export type RenderRow = {
   id: string;
