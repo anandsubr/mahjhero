@@ -1,25 +1,32 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { Text } from './Text';
-import PuzzleTiles from './PuzzleTiles';
-import type { WarmUp } from '../lib/puzzles';
-import { colors, radius, shadow, space, type } from '../lib/theme';
+import PuzzleTiles, { type TileRing } from './PuzzleTiles';
+import { isRightTile, tileName, type WarmUp } from '../lib/puzzles';
+import { colors, space, type } from '../lib/theme';
 
 /**
  * "Tonight's warm-up" (pivot batch 4a): the week's puzzle on a game's page
  * and on a Mahj Night's public page. Renders nothing without a puzzle.
  *
- * Tapping an option only marks it as this player's pick, here on this
- * screen: nothing is saved or sent. The answer arrives with the data once
- * the game has started (`revealed`; warm_up_for_event / night_warm_up leave
- * it out before then), and then the right option is marked and the
- * explanation shown.
+ * The tiles are the answer: the player taps one. The pick lives only here
+ * on this screen; nothing is saved or sent. The answer (an index into the
+ * tiles) arrives with the data once the game has started (`revealed`;
+ * warm_up_for_event / night_warm_up leave it out before then). Then every
+ * tile with the answer's code gets a jade ring, a wrong pick an accent-700
+ * one, and a line says the answer in words, so the ring is never the only
+ * sign.
  *
- * The pick and the right answer are each said in words beside the option,
- * never by colour alone. No terracotta fill (docs/design/RULES.md §2-3): a
- * pick is the raised selectedFill with an ink edge.
+ * `footer` sits at the bottom under a hairline (the game page passes its
+ * "Cue cards for the table" row).
  */
-export default function WarmUpCard({ warmUp }: { warmUp: WarmUp | null }) {
+export default function WarmUpCard({
+  warmUp,
+  footer,
+}: {
+  warmUp: WarmUp | null;
+  footer?: ReactNode;
+}) {
   const [picked, setPicked] = useState<number | null>(null);
 
   // A different puzzle (a new week, a different game) starts unpicked.
@@ -30,58 +37,63 @@ export default function WarmUpCard({ warmUp }: { warmUp: WarmUp | null }) {
 
   if (!warmUp) return null;
 
-  const answer = warmUp.revealed && typeof warmUp.answer === 'number' ? warmUp.answer : null;
-  const explanation = warmUp.revealed ? (warmUp.explanation ?? '').trim() : '';
+  const tiles = warmUp.tiles;
+  const answer =
+    warmUp.revealed &&
+    typeof warmUp.answer === 'number' &&
+    warmUp.answer >= 0 &&
+    warmUp.answer < tiles.length
+      ? warmUp.answer
+      : null;
+  const explanation = answer !== null ? (warmUp.explanation ?? '').trim() : '';
   const author = warmUp.author.trim();
+  const title = warmUp.title.trim();
+  const pickedRight = answer !== null && picked !== null && isRightTile(tiles, answer, picked);
+
+  function ring(i: number): TileRing {
+    if (answer === null) return picked === i ? 'ink' : null;
+    if (isRightTile(tiles, answer, i)) return 'right';
+    return picked === i ? 'wrong' : null;
+  }
+
+  function note(i: number): string | null {
+    const notes: string[] = [];
+    if (answer !== null && isRightTile(tiles, answer, i)) notes.push('Right answer');
+    if (picked === i) notes.push('Your pick');
+    return notes.length > 0 ? notes.join(', ') : null;
+  }
 
   return (
     <View style={styles.card} testID="warm-up-card">
-      <Text style={styles.heading} accessibilityRole="header">
+      <Text style={styles.kicker} accessibilityRole="header">
         Tonight's warm-up
       </Text>
-      <PuzzleTiles tiles={warmUp.tiles} testID="warm-up-tiles" />
+      {title ? <Text style={styles.title}>{title}</Text> : null}
       <Text style={styles.question}>{warmUp.question}</Text>
 
-      <View style={styles.options} accessibilityRole="radiogroup" aria-label={warmUp.question}>
-        {warmUp.options.map((option, i) => {
-          const isPick = picked === i;
-          const isAnswer = answer === i;
-          const notes = [isAnswer ? 'Right answer' : null, isPick ? 'Your pick' : null].filter(
-            (n): n is string => n !== null,
-          );
-          return (
-            <Pressable
-              key={`${i}-${option}`}
-              onPress={() => setPicked(i)}
-              accessibilityRole="radio"
-              aria-checked={isPick}
-              accessibilityLabel={notes.length > 0 ? `${option}, ${notes.join(', ')}` : option}
-              style={[styles.option, isPick ? styles.optionPicked : null]}
-              testID={`warm-up-option-${i}`}
-            >
-              <Text style={styles.optionText}>{option}</Text>
-              {notes.length > 0 ? (
-                <View style={styles.notes}>
-                  {isAnswer ? (
-                    <View style={styles.note}>
-                      <View style={styles.dot} />
-                      <Text style={styles.answerText}>Right answer</Text>
-                    </View>
-                  ) : null}
-                  {isPick ? <Text style={styles.pickText}>Your pick</Text> : null}
-                </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
+      <PuzzleTiles
+        tiles={tiles}
+        testID="warm-up-tiles"
+        onPressTile={setPicked}
+        ring={ring}
+        note={note}
+      />
 
-      {warmUp.revealed ? (
-        explanation ? <Text style={styles.body}>{explanation}</Text> : null
+      {answer === null ? (
+        <Text style={styles.helper}>
+          {picked === null ? 'Tap a tile to answer.' : 'The answer shows when the game starts.'}
+        </Text>
       ) : (
-        <Text style={styles.body}>The answer shows when the game starts.</Text>
+        <View style={styles.reveal}>
+          <Text style={styles.verdict}>
+            {pickedRight ? 'You got it.' : `Right answer: ${tileName(tiles[answer])}.`}
+          </Text>
+          {explanation ? <Text style={styles.body}>{explanation}</Text> : null}
+          {author ? <Text style={styles.helper}>Puzzle by {author}</Text> : null}
+        </View>
       )}
-      {warmUp.revealed && author ? <Text style={styles.body}>Puzzle by {author}</Text> : null}
+
+      {footer ? <View style={styles.footer}>{footer}</View> : null}
     </View>
   );
 }
@@ -89,77 +101,55 @@ export default function WarmUpCard({ warmUp }: { warmUp: WarmUp | null }) {
 const styles = StyleSheet.create({
   card: {
     backgroundColor: colors.surface,
-    borderRadius: radius.card,
-    padding: space[4],
+    borderRadius: 24,
+    paddingVertical: 20,
+    paddingHorizontal: 18,
     gap: space[3],
   },
-  heading: {
+  kicker: {
+    fontFamily: type.bodyBold,
+    fontSize: type.size.helper,
+    letterSpacing: 1,
+    // Written in sentence case so a screen reader says the words, not
+    // the letters; drawn in capitals.
+    textTransform: 'uppercase',
+    color: colors.accent[700],
+  },
+  title: {
     fontFamily: type.heading,
     fontSize: type.size.h3,
+    lineHeight: 34,
     color: colors.text,
   },
   question: {
-    fontFamily: type.bodyBold,
-    fontSize: type.size.bodyLarge,
+    fontFamily: type.bodyRegular,
+    fontSize: type.size.body,
     lineHeight: 26,
     color: colors.text,
   },
-  options: {
-    gap: space[2],
-  },
-  option: {
-    minHeight: 48,
-    paddingVertical: space[2],
-    paddingHorizontal: space[4],
-    borderRadius: radius.md,
-    backgroundColor: colors.bg,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    justifyContent: 'center',
-    gap: space[1],
-  },
-  optionPicked: {
-    backgroundColor: colors.selectedFill,
-    borderColor: colors.selectedText,
-    ...shadow.sm,
-  },
-  optionText: {
-    fontFamily: type.bodySemiBold,
-    fontSize: type.size.body,
-    lineHeight: 24,
-    color: colors.text,
-  },
-  notes: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space[3],
-  },
-  note: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[1],
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: colors.statusDot,
-  },
-  answerText: {
-    fontFamily: type.bodySemiBold,
+  helper: {
+    fontFamily: type.bodyRegular,
     fontSize: type.size.helper,
-    color: colors.statusText,
-  },
-  pickText: {
-    fontFamily: type.bodySemiBold,
-    fontSize: type.size.helper,
+    lineHeight: 22,
     color: colors.textMuted,
+  },
+  reveal: { gap: space[2] },
+  verdict: {
+    fontFamily: type.bodyBold,
+    fontSize: type.size.body,
+    lineHeight: 26,
+    color: colors.text,
   },
   body: {
     fontFamily: type.bodyRegular,
-    fontSize: type.size.helper,
-    lineHeight: 24,
-    color: colors.textMuted,
+    fontSize: type.size.body,
+    lineHeight: 26,
+    color: colors.text,
+  },
+  footer: {
+    marginTop: 16 - space[3],
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.divider,
   },
 });

@@ -413,7 +413,7 @@ export default function NewEventScreen() {
         {guides.isVisible('tip:new-game') ? (
           <TipCard tag="Tip" title="Setting up a game" onDismiss={() => guides.dismiss('tip:new-game')}>
             <TipText>
-              Every table seats four. Players pick an Empty seat, and can save seats for friends.
+              Every table seats four. Players pick an Open seat, and can save seats for friends.
             </TipText>
             {advanced ? (
               <>

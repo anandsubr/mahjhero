@@ -32,8 +32,8 @@ describe('SeatGrid', () => {
 
   it('draws every seat the table has, filled and empty', () => {
     render(<SeatGrid tableLabel="Table 1" capacity={4} seats={seats} />);
-    expect(screen.getByText('Jane P.')).toBeTruthy();
-    expect(screen.getByText('Mei L.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
+    expect(screen.getByText('Mei')).toBeTruthy();
     expect(screen.getAllByLabelText('Take a seat at Table 1')).toHaveLength(1);
   });
 
@@ -55,7 +55,7 @@ describe('SeatGrid', () => {
   it('survives a table holding more people than it seats', () => {
     render(<SeatGrid tableLabel="Table 1" capacity={2} seats={seats} />);
     expect(screen.queryByLabelText('Take a seat at Table 1')).toBeNull();
-    expect(screen.getByText('Jane P.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
   });
 
   it('calls back when an empty seat is taken', () => {
@@ -240,7 +240,7 @@ describe('SeatGrid: organizer seat management', () => {
   // nothing. Confirmed by hand while building this component, then reverted.
   it('offers no seat management when the host props are not supplied', () => {
     render(<SeatGrid tableLabel="Table 1" capacity={4} seats={seats} />);
-    expect(screen.getByText('Jane P.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
     expect(screen.queryByLabelText("Manage Jane P.'s seat")).toBeNull();
     expect(screen.queryByText('Move to Table 2')).toBeNull();
   });
@@ -433,7 +433,7 @@ describe('SeatGrid: member self-service (leave own seat)', () => {
   // should find none. Reverted; suite green again.
   it("does not let you manage somebody else's seat", () => {
     render(<Harness onLeaveSeat={vi.fn()} />);
-    expect(screen.getByText('Jane P.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
     expect(screen.queryByLabelText("Manage Jane P.'s seat")).toBeNull();
   });
 
@@ -517,7 +517,7 @@ describe('SeatGrid: points and the last-round winner', () => {
     expect(screen.getByText('0 pts')).toBeTruthy();
   });
 
-  it('prefixes your own seat with "You"', () => {
+  it('names your own seat as yours to a screen reader, with the points under it', () => {
     const { rerender } = render(
       <SeatGrid
         tableLabel="Table 1"
@@ -526,7 +526,8 @@ describe('SeatGrid: points and the last-round winner', () => {
       />,
     );
     expect(screen.getByText('Ada')).toBeTruthy();
-    expect(screen.getByText('You · 25 pts')).toBeTruthy();
+    expect(screen.getByText('25 pts')).toBeTruthy();
+    expect(screen.getByLabelText('Ada (you)')).toBeTruthy();
     rerender(
       <SeatGrid
         tableLabel="Table 1"
@@ -534,7 +535,8 @@ describe('SeatGrid: points and the last-round winner', () => {
         seats={[{ ...jane, name: 'Ada', isYou: true, points: null }]}
       />,
     );
-    expect(screen.getByText('You')).toBeTruthy();
+    expect(screen.queryByText('25 pts')).toBeNull();
+    expect(screen.getByLabelText('Ada (you)')).toBeTruthy();
   });
 
   it('badges only the last-round winner', () => {
@@ -571,7 +573,7 @@ describe('SeatGrid: held seats (game invites)', () => {
         onTakeSeat={vi.fn()}
       />,
     );
-    expect(screen.getByText('Jane P.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
     expect(screen.getByText('Invited')).toBeTruthy();
     expect(screen.queryByLabelText('Take a seat at Table 1')).toBeNull();
   });
@@ -625,6 +627,6 @@ describe('SeatGrid: held seats (game invites)', () => {
       />,
     );
     expect(screen.queryByLabelText('Manage the invite for Jane P.')).toBeNull();
-    expect(screen.getByText('Jane P.')).toBeTruthy();
+    expect(screen.getByText('Jane')).toBeTruthy();
   });
 });

@@ -5,6 +5,10 @@ import { supabase } from './supabase';
  * The weekly puzzle ("Tonight's warm-up", pivot batch 4a;
  * supabase/migrations/20261201090000_weekly_puzzle.sql).
  *
+ * A player answers by tapping one of the puzzle's tiles: `answer` is an
+ * index into `tiles` (20261202090000_puzzle_tile_answer.sql), and any tile
+ * with the same code as the answer tile counts as right (`isRightTile`).
+ *
  * Admins write puzzles straight into the `puzzles` table (admin-only RLS,
  * the same path as lib/greetings.ts). Players never read that table: the
  * answer has to stay hidden until the game starts, so a game screen reads
@@ -53,6 +57,15 @@ export function tileNames(codes: TileCode[]): string {
   return codes.map(tileName).join(', ');
 }
 
+/**
+ * Whether tapping `tiles[index]` is right: the same code as the answer
+ * tile, so either of a pair (2B 2B) counts when one of them is the answer.
+ */
+export function isRightTile(tiles: TileCode[], answer: number, index: number): boolean {
+  const right = tiles[answer];
+  return right !== undefined && tiles[index] === right;
+}
+
 export type ParsedTiles = { tiles: TileCode[]; error: null } | { tiles: null; error: string };
 
 /**
@@ -80,9 +93,11 @@ export function parseTiles(input: string): ParsedTiles {
 
 export type Puzzle = {
   id: string;
+  /** Optional; '' when none. */
+  title: string;
   tiles: TileCode[];
   question: string;
-  options: string[];
+  /** 0-based index into `tiles`. */
   answer: number;
   explanation: string;
   author: string;
@@ -94,34 +109,30 @@ export type Puzzle = {
 export type PuzzleInput = Omit<Puzzle, 'id' | 'created_at'>;
 
 export const PUZZLE_COLUMNS =
-  'id, tiles, question, options, answer, explanation, author, publish_on, created_at';
+  'id, title, tiles, question, answer, explanation, author, publish_on, created_at';
 
+export const TITLE_MAX = 40;
 export const QUESTION_MAX = 300;
 export const EXPLANATION_MAX = 1000;
 export const AUTHOR_MAX = 80;
-export const OPTIONS_MIN = 2;
-export const OPTIONS_MAX = 4;
 
 /** The refusal for a non-admin write (RLS, SQLSTATE 42501). */
 export const NOT_ADMIN = 'Only admins can change puzzles.';
 
 /**
  * The same limits the table's check constraints hold, worded for the form.
- * `null` when the puzzle is fine to save. Blank options are expected to be
- * dropped by the caller first (see `cleanOptions`).
+ * `null` when the puzzle is fine to save.
  */
 export function validatePuzzle(input: PuzzleInput): string | null {
   if (input.tiles.length === 0 || input.tiles.length > MAX_TILES || !input.tiles.every(isTileCode)) {
     return parseTiles(input.tiles.join(' ')).error ?? 'Check the tiles.';
   }
+  if (input.title.trim().length > TITLE_MAX) return `Keep the title under ${TITLE_MAX} characters.`;
   const question = input.question.trim();
   if (question.length === 0) return 'Write the question.';
   if (question.length > QUESTION_MAX) return `Keep the question under ${QUESTION_MAX} characters.`;
-  if (input.options.length < OPTIONS_MIN) return 'Give at least two options.';
-  if (input.options.length > OPTIONS_MAX) return 'Give at most four options.';
-  if (input.options.some((o) => o.trim().length === 0)) return 'Fill in every option.';
-  if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer >= input.options.length) {
-    return 'Choose the correct answer.';
+  if (!Number.isInteger(input.answer) || input.answer < 0 || input.answer >= input.tiles.length) {
+    return 'Tap the tile that is the answer.';
   }
   if (input.explanation.length > EXPLANATION_MAX) {
     return `Keep the explanation under ${EXPLANATION_MAX} characters.`;
@@ -171,9 +182,9 @@ function writeError(error: { code?: string; message?: string }, where: string): 
 
 function row(input: PuzzleInput) {
   return {
+    title: input.title.trim(),
     tiles: input.tiles,
     question: input.question.trim(),
-    options: input.options.map((o) => o.trim()),
     answer: input.answer,
     explanation: input.explanation.trim(),
     author: input.author.trim(),
@@ -260,14 +271,16 @@ export async function deletePuzzle(id: string): Promise<{ error: string | null }
 // ---------------------------------------------------------------------------
 
 /**
- * What `warm_up_for_event` / `night_warm_up` return. `answer` and
- * `explanation` are only there once `revealed` (the game has started).
+ * What `warm_up_for_event` / `night_warm_up` return. `answer` (an index
+ * into `tiles`) and `explanation` are only there once `revealed` (the game
+ * has started).
  */
 export type WarmUp = {
   id: string;
+  /** '' when the puzzle has none. */
+  title: string;
   tiles: TileCode[];
   question: string;
-  options: string[];
   author: string;
   publish_on: string;
   revealed: boolean;
@@ -283,17 +296,16 @@ export function asWarmUp(raw: unknown): WarmUp | null {
   if (
     typeof w.id !== 'string' ||
     !Array.isArray(w.tiles) ||
-    typeof w.question !== 'string' ||
-    !Array.isArray(w.options)
+    typeof w.question !== 'string'
   ) {
     return null;
   }
   const revealed = w.revealed === true;
   return {
     id: w.id,
+    title: typeof w.title === 'string' ? w.title : '',
     tiles: w.tiles.filter((t): t is string => typeof t === 'string'),
     question: w.question,
-    options: w.options.filter((o): o is string => typeof o === 'string'),
     author: typeof w.author === 'string' ? w.author : '',
     publish_on: typeof w.publish_on === 'string' ? w.publish_on : '',
     revealed,

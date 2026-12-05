@@ -17,6 +17,29 @@ import { colors, type } from '../lib/theme';
  */
 export default function AddToCalendar({ facts, uid }: { facts: CalendarFacts; uid: string }) {
   const [open, setOpen] = useState(false);
+  return (
+    <View style={styles.wrap} testID="add-to-calendar">
+      <Pressable
+        onPress={() => setOpen(!open)}
+        accessibilityRole="button"
+        accessibilityLabel="Add to calendar"
+        aria-expanded={open}
+        style={({ pressed }) => [styles.toggle, pressed && styles.togglePressed]}
+      >
+        <CalendarIcon size={20} color={colors.text} />
+        <Text style={styles.toggleText}>Add to calendar</Text>
+      </Pressable>
+      {open ? <CalendarOptions facts={facts} uid={uid} /> : null}
+    </View>
+  );
+}
+
+/**
+ * The choices Add to calendar opens to: this game in Google Calendar or as
+ * an .ics file, and "Subscribe to all your games". The game screen's facts
+ * card opens these from its own "Add to calendar" link.
+ */
+export function CalendarOptions({ facts, uid }: { facts: CalendarFacts; uid: string }) {
   const [sheetUrl, setSheetUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const busy = useRef(false);
@@ -63,33 +86,19 @@ export default function AddToCalendar({ facts, uid }: { facts: CalendarFacts; ui
   }
 
   return (
-    <View style={styles.wrap} testID="add-to-calendar">
-      <Pressable
-        onPress={() => setOpen(!open)}
-        accessibilityRole="button"
-        accessibilityLabel="Add to calendar"
-        aria-expanded={open}
-        style={({ pressed }) => [styles.toggle, pressed && styles.togglePressed]}
-      >
-        <CalendarIcon size={20} color={colors.text} />
-        <Text style={styles.toggleText}>Add to calendar</Text>
+    <View style={styles.options} testID="calendar-options">
+      <View style={styles.row}>
+        <Button variant="secondary" big={false} onPress={() => Linking.openURL(googleCalendarUrl(facts))} accessibilityLabel="Google Calendar">
+          Google Calendar
+        </Button>
+        <Button variant="secondary" big={false} onPress={downloadIcs} accessibilityLabel="Apple or Outlook (.ics)">
+          Apple or Outlook
+        </Button>
+      </View>
+      <Pressable onPress={() => void subscribe()} accessibilityRole="button" accessibilityLabel="Subscribe to all your games">
+        <Text style={styles.link}>Subscribe to all your games ›</Text>
       </Pressable>
-      {open ? (
-        <View style={styles.options}>
-          <View style={styles.row}>
-            <Button variant="secondary" big={false} onPress={() => Linking.openURL(googleCalendarUrl(facts))} accessibilityLabel="Google Calendar">
-              Google Calendar
-            </Button>
-            <Button variant="secondary" big={false} onPress={downloadIcs} accessibilityLabel="Apple or Outlook (.ics)">
-              Apple or Outlook
-            </Button>
-          </View>
-          <Pressable onPress={() => void subscribe()} accessibilityRole="button" accessibilityLabel="Subscribe to all your games">
-            <Text style={styles.link}>Subscribe to all your games ›</Text>
-          </Pressable>
-          {failed ? <Text style={styles.error}>Could not get your calendar link.</Text> : null}
-        </View>
-      ) : null}
+      {failed ? <Text style={styles.error}>Could not get your calendar link.</Text> : null}
       <CalendarLinkSheet visible={sheetUrl !== null} url={sheetUrl ?? ''} onClose={() => setSheetUrl(null)} />
     </View>
   );

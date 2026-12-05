@@ -34,6 +34,7 @@ import {
   fetchPuzzles,
   fetchWarmUp,
   isDateKey,
+  isRightTile,
   livePuzzleId,
   nextMonday,
   NOT_ADMIN,
@@ -49,10 +50,10 @@ import {
 import * as emailWarmUp from '../supabase/functions/deliver-notifications/warm-up';
 
 const INPUT: PuzzleInput = {
+  title: 'First Charleston',
   tiles: ['2B', '2B', 'J', '5D'],
   question: 'Which tile do you pass?',
-  options: ['2 Bam', 'Joker', '5 Dot'],
-  answer: 2,
+  answer: 3,
   explanation: 'Never pass a joker.',
   author: 'Ruth',
   publish_on: '2026-11-30',
@@ -114,6 +115,21 @@ describe('tile names', () => {
   });
 });
 
+describe('isRightTile', () => {
+  it('counts any tile with the answer tile\'s code', () => {
+    const tiles = ['2B', '2B', 'J', '5D'];
+    expect(isRightTile(tiles, 0, 0)).toBe(true);
+    expect(isRightTile(tiles, 0, 1)).toBe(true);
+    expect(isRightTile(tiles, 0, 2)).toBe(false);
+    expect(isRightTile(tiles, 3, 3)).toBe(true);
+    expect(isRightTile(tiles, 3, 0)).toBe(false);
+  });
+
+  it('is never right for an answer outside the tiles', () => {
+    expect(isRightTile(['J'], 4, 0)).toBe(false);
+  });
+});
+
 describe('validatePuzzle', () => {
   it('accepts a good puzzle', () => {
     expect(validatePuzzle(INPUT)).toBeNull();
@@ -123,10 +139,10 @@ describe('validatePuzzle', () => {
     expect(validatePuzzle({ ...INPUT, tiles: [] })).toBe('Type at least one tile.');
     expect(validatePuzzle({ ...INPUT, question: '  ' })).toBe('Write the question.');
     expect(validatePuzzle({ ...INPUT, question: 'x'.repeat(301) })).toMatch(/under 300/);
-    expect(validatePuzzle({ ...INPUT, options: ['a'], answer: 0 })).toBe('Give at least two options.');
-    expect(validatePuzzle({ ...INPUT, options: ['a', 'b', 'c', 'd', 'e'] })).toBe('Give at most four options.');
-    expect(validatePuzzle({ ...INPUT, options: ['a', ' ', 'c'] })).toBe('Fill in every option.');
-    expect(validatePuzzle({ ...INPUT, answer: 3 })).toBe('Choose the correct answer.');
+    expect(validatePuzzle({ ...INPUT, title: 'x'.repeat(41) })).toMatch(/title under 40/);
+    expect(validatePuzzle({ ...INPUT, title: '' })).toBeNull();
+    expect(validatePuzzle({ ...INPUT, answer: 4 })).toBe('Tap the tile that is the answer.');
+    expect(validatePuzzle({ ...INPUT, answer: -1 })).toBe('Tap the tile that is the answer.');
     expect(validatePuzzle({ ...INPUT, explanation: 'x'.repeat(1001) })).toMatch(/under 1000/);
     expect(validatePuzzle({ ...INPUT, author: 'x'.repeat(81) })).toMatch(/under 80/);
     expect(validatePuzzle({ ...INPUT, publish_on: '2026-02-30' })).toBe('Use a date like 2026-12-07.');
@@ -168,11 +184,11 @@ describe('admin CRUD', () => {
 
   it('adds a trimmed puzzle', async () => {
     insertResult.mockResolvedValue({ error: null });
-    expect(await addPuzzle({ ...INPUT, question: '  Which tile?  ', author: ' Ruth ' })).toEqual({
+    expect(await addPuzzle({ ...INPUT, question: '  Which tile?  ', author: ' Ruth ', title: ' First Charleston ' })).toEqual({
       error: null,
     });
     expect(insertArg).toHaveBeenCalledWith(
-      expect.objectContaining({ question: 'Which tile?', author: 'Ruth', answer: 2 }),
+      expect.objectContaining({ question: 'Which tile?', author: 'Ruth', answer: 3, title: 'First Charleston' }),
     );
   });
 
@@ -210,9 +226,9 @@ describe('admin CRUD', () => {
 
 const RAW = {
   id: 'p1',
+  title: 'First Charleston',
   tiles: ['2B', 'J'],
   question: 'Pass what?',
-  options: ['2 Bam', 'Joker'],
   author: 'Ruth',
   publish_on: '2026-11-23',
   revealed: false,
@@ -244,6 +260,11 @@ describe('asWarmUp', () => {
       explanation: 'Why',
     });
     expect(asWarmUp({ ...RAW, answer: 1 })).toEqual(RAW);
+  });
+
+  it('reads a missing title as none', () => {
+    const { title: _title, ...untitled } = RAW;
+    expect(asWarmUp(untitled)).toEqual({ ...RAW, title: '' });
   });
 
   it('rejects things that are not a warm-up', () => {

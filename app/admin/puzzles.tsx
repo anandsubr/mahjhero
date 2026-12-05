@@ -17,9 +17,9 @@ import {
   fetchPuzzles,
   livePuzzleId,
   nextMonday,
-  OPTIONS_MAX,
-  OPTIONS_MIN,
   parseTiles,
+  tileName,
+  TITLE_MAX,
   updatePuzzle,
   type Puzzle,
   type PuzzleInput,
@@ -36,12 +36,16 @@ import { colors, space, type } from '../../lib/theme';
  *
  * Each game shows the newest puzzle published on or before its date, so a
  * puzzle dated next Monday becomes "Tonight's warm-up" for that whole week.
+ *
+ * The tiles are the answer (20261202090000_puzzle_tile_answer.sql): once
+ * the tiles parse, the admin taps the right one in the preview.
  */
 
 type Draft = {
+  title: string;
   tiles: string;
   question: string;
-  options: string[];
+  /** Index into the parsed tiles; null until one is tapped. */
   answer: number | null;
   explanation: string;
   author: string;
@@ -50,9 +54,9 @@ type Draft = {
 
 function emptyDraft(): Draft {
   return {
+    title: '',
     tiles: '',
     question: '',
-    options: ['', ''],
     answer: null,
     explanation: '',
     author: '',
@@ -62,9 +66,9 @@ function emptyDraft(): Draft {
 
 function draftFrom(p: Puzzle): Draft {
   return {
+    title: p.title,
     tiles: p.tiles.join(' '),
     question: p.question,
-    options: [...p.options],
     answer: p.answer,
     explanation: p.explanation,
     author: p.author,
@@ -77,12 +81,14 @@ function draftFrom(p: Puzzle): Draft {
 function toInput(d: Draft): { input: PuzzleInput | null; error: string | null } {
   const parsed = parseTiles(d.tiles);
   if (parsed.error !== null) return { input: null, error: parsed.error };
-  if (d.answer === null) return { input: null, error: 'Choose the correct answer.' };
+  if (d.answer === null || d.answer >= parsed.tiles.length) {
+    return { input: null, error: 'Tap the tile that is the answer.' };
+  }
   return {
     input: {
+      title: d.title,
       tiles: parsed.tiles,
       question: d.question,
-      options: d.options,
       answer: d.answer,
       explanation: d.explanation,
       author: d.author,
@@ -109,27 +115,31 @@ function PuzzleForm({
 }) {
   const parsed = draft.tiles.trim().length > 0 ? parseTiles(draft.tiles) : null;
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
+  const picked =
+    parsed?.tiles && draft.answer !== null && draft.answer < parsed.tiles.length
+      ? draft.answer
+      : null;
 
-  function setOption(i: number, text: string) {
-    const options = [...draft.options];
-    options[i] = text;
-    set({ options });
-  }
-
-  function removeOption(i: number) {
-    const options = draft.options.filter((_, j) => j !== i);
-    let answer = draft.answer;
-    if (answer === i) answer = null;
-    else if (answer !== null && answer > i) answer -= 1;
-    set({ options, answer });
+  // Edited tiles that no longer reach the picked index clear the pick.
+  function setTiles(tiles: string) {
+    const next = tiles.trim().length > 0 ? parseTiles(tiles) : null;
+    const keep = next?.tiles && draft.answer !== null && draft.answer < next.tiles.length;
+    set({ tiles, answer: keep ? draft.answer : null });
   }
 
   return (
     <View style={styles.form}>
       <TextField
+        label="Title (optional)"
+        value={draft.title}
+        onChangeText={(title) => set({ title })}
+        placeholder="First Charleston"
+        maxLength={TITLE_MAX}
+      />
+      <TextField
         label="Tiles"
         value={draft.tiles}
-        onChangeText={(tiles) => set({ tiles })}
+        onChangeText={setTiles}
         placeholder="2B 2B J 5D"
         autoCapitalize="characters"
         autoCorrect={false}
@@ -138,7 +148,27 @@ function PuzzleForm({
         Codes with spaces between: 1B–9B bams, 1C–9C craks, 1D–9D dots, N E S W, RD GD WD
         (soap), F flower, J joker. Up to 14.
       </Text>
-      {parsed?.tiles ? <PuzzleTiles tiles={parsed.tiles} testID="tiles-preview" /> : null}
+      {parsed?.tiles ? (
+        <>
+          <Text style={styles.helper}>Tap the right tile</Text>
+          <PuzzleTiles
+            tiles={parsed.tiles}
+            testID="tiles-preview"
+            disabled={busy}
+            onPressTile={(answer) => set({ answer })}
+            ring={(i) => (i === picked ? 'right' : null)}
+            note={(i) => (i === picked ? 'Correct answer' : null)}
+          />
+          {picked !== null ? (
+            <View style={styles.live}>
+              <View style={styles.dot} />
+              <Text style={styles.liveText}>
+                Correct answer: {tileName(parsed.tiles[picked])}
+              </Text>
+            </View>
+          ) : null}
+        </>
+      ) : null}
       {parsed?.error ? <Text style={styles.invalid}>{parsed.error}</Text> : null}
 
       <TextField
@@ -148,52 +178,6 @@ function PuzzleForm({
         rows={3}
         maxLength={300}
       />
-
-      {draft.options.map((option, i) => {
-        const correct = draft.answer === i;
-        return (
-          <View key={i} style={styles.option}>
-            <TextField
-              label={`Option ${i + 1}`}
-              value={option}
-              onChangeText={(text) => setOption(i, text)}
-            />
-            <View style={styles.optionActions}>
-              <Pressable
-                accessibilityRole="radio"
-                aria-checked={correct}
-                accessibilityLabel={`Option ${i + 1} is the correct answer`}
-                disabled={busy}
-                onPress={() => set({ answer: i })}
-                style={styles.radioRow}
-              >
-                <View style={[styles.radio, correct ? styles.radioOn : null]} />
-                <Text style={styles.radioLabel}>Correct answer</Text>
-              </Pressable>
-              {draft.options.length > OPTIONS_MIN ? (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove option ${i + 1}`}
-                  disabled={busy}
-                  onPress={() => removeOption(i)}
-                >
-                  <Text style={styles.remove}>Remove</Text>
-                </Pressable>
-              ) : null}
-            </View>
-          </View>
-        );
-      })}
-      {draft.options.length < OPTIONS_MAX ? (
-        <Button
-          variant="ghost"
-          big={false}
-          disabled={busy}
-          onPress={() => set({ options: [...draft.options, ''] })}
-        >
-          Add an option
-        </Button>
-      ) : null}
 
       <TextField
         label="Explanation"
@@ -385,10 +369,11 @@ export default function AdminPuzzlesScreen() {
                   </View>
                 ) : null}
               </View>
+              {p.title ? <Text style={styles.title}>{p.title}</Text> : null}
               <PuzzleTiles tiles={p.tiles} />
               <Text style={styles.question}>{p.question}</Text>
               <Text style={styles.helper}>
-                Answer: {p.options[p.answer] ?? ''}
+                Answer: {p.tiles[p.answer] ? tileName(p.tiles[p.answer]) : ''}
                 {p.author ? ` · by ${p.author}` : ''}
               </Text>
               {confirmingDeleteId === p.id ? (
@@ -517,31 +502,9 @@ const styles = StyleSheet.create({
     gap: space[2],
   },
   form: { gap: space[3] },
-  option: { gap: space[2] },
-  optionActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  radioRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space[2],
-    minHeight: 44,
-  },
-  radio: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: colors.text,
-    backgroundColor: 'transparent',
-  },
-  // An "on" choice is ink (docs/design/RULES.md §3).
-  radioOn: { backgroundColor: colors.text },
-  radioLabel: {
-    fontFamily: type.bodySemiBold,
-    fontSize: type.size.helper,
+  title: {
+    fontFamily: type.heading,
+    fontSize: type.size.h3,
     color: colors.text,
   },
 });

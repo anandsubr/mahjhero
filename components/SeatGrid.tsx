@@ -2,9 +2,10 @@ import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from './Text';
 import SeatSheet from './SeatSheet';
-import { ChevronDownIcon, PlusIcon, TrophyIcon } from './icons';
+import { PlusIcon, TrophyIcon } from './icons';
 import { seatsRemaining } from '../lib/bookings';
 import { avatarColorsFor } from '../lib/friends';
+import { firstName } from '../lib/game-page';
 import { colors, invitedAvatar, radius, type, type AvatarPair } from '../lib/theme';
 
 export type Seat = {
@@ -87,18 +88,22 @@ type Props = {
   /** Withdraw a held invite. An invited seat opens a sheet only when it
    *  has `canWithdraw`, this handler, and `onToggleManage`. */
   onWithdrawInvite?: (bookingId: string) => void;
+  /** An open seat's tap when the viewer can't take it themselves (a host
+   *  already seated here): open the invite sheet for this table. */
+  onInviteToSeat?: () => void;
 };
 
 /**
- * One table's seats, as the game-screen 2a handoff draws them: a two-column
- * grid of 56pt tiles, each a filled seat (avatar, name, points line) or an
- * empty dashed one.
+ * One table's seats, as the game screen v3 draws them (design drift fixes
+ * §2.4.5): a row of 56pt circles, each a filled seat (the person's soft
+ * avatar pair, their first name under it, and a points line while scoring
+ * is in play) or an open dashed one with "+" and "Open".
  *
  * Occupied seats are drawn in the order they are given, then the remainder
  * are drawn empty. Nothing here numbers a seat, and nothing may -- the 2a
  * design's "+ Seat 4" included: the schema COUNTS seats, and a UI that
  * implies Table 2 seat 3 is a durable place teaches members to expect
- * something the data cannot promise. Empty seats keep their "Empty" / "Last
+ * something the data cannot promise. Open seats keep their "Open" / "Last
  * seat" wording.
  *
  * Empty count floors at zero (via lib/bookings' `seatsRemaining`). A table
@@ -159,6 +164,7 @@ export default function SeatGrid({
   onRecordRound,
   nextRoundNumber = 1,
   onWithdrawInvite,
+  onInviteToSeat,
 }: Props) {
   const empties = seatsRemaining(capacity, seats.length);
   const lastSeatCall = needsFourth && empties === 1;
@@ -250,19 +256,28 @@ export default function SeatGrid({
 
     const body = (
       <>
-        <Avatar name={seat.name} pair={avatar} trophy={seat.wonLastRound} bookingId={seat.bookingId} />
-        <View style={styles.seatText}>
-          <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
-            {seat.name ?? (seat.isYou ? 'You' : '')}
-          </Text>
-          <SecondaryLine seat={seat} />
-        </View>
+        <Avatar
+          name={seat.name}
+          pair={avatar}
+          trophy={seat.wonLastRound}
+          bookingId={seat.bookingId}
+          selected={isOpen}
+        />
+        <Text style={styles.name} numberOfLines={1} ellipsizeMode="tail">
+          {firstName(seat.name) ?? (seat.isYou ? 'You' : '')}
+        </Text>
+        <SecondaryLine seat={seat} />
       </>
     );
 
     if (!manageable) {
       return (
-        <View key={seat.bookingId} style={[styles.seat, styles.filled]}>
+        <View
+          key={seat.bookingId}
+          style={styles.seat}
+          accessible
+          accessibilityLabel={`${seat.name ?? 'Someone'}${seat.isYou ? ' (you)' : ''}`}
+        >
           {body}
         </View>
       );
@@ -271,7 +286,7 @@ export default function SeatGrid({
     return (
       <Pressable
         key={seat.bookingId}
-        style={[styles.seat, styles.filled, isOpen ? styles.selected : null]}
+        style={({ pressed }) => [styles.seat, pressed ? styles.pressed : null]}
         onPress={busy ? undefined : () => onToggleManage!(seat.bookingId)}
         disabled={busy}
         accessibilityRole="button"
@@ -279,10 +294,6 @@ export default function SeatGrid({
         aria-expanded={isOpen}
       >
         {body}
-        {/* Decorative -- the label and aria-expanded carry the meaning. */}
-        <View aria-hidden>
-          <ChevronDownIcon size={16} color={colors.neutral[600]} />
-        </View>
       </Pressable>
     );
   });
@@ -291,38 +302,47 @@ export default function SeatGrid({
     <View style={styles.grid}>
       {tiles}
 
-      {Array.from({ length: empties }, (_, index) => (
-        <Pressable
-          key={`empty-${index}`}
-          style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
-            styles.seat,
-            styles.empty,
-            lastSeatCall || ((hovered || pressed) && onTakeSeat && !busy) ? styles.calling : null,
-          ]}
-          onPress={busy ? undefined : onTakeSeat}
-          disabled={busy || !onTakeSeat}
-          accessibilityRole="button"
-          accessibilityLabel={
-            lastSeatCall
-              ? `Take the last seat at ${tableLabel}`
-              : `Take a seat at ${tableLabel}`
-          }
-          aria-disabled={busy || !onTakeSeat}
-        >
-          {onTakeSeat ? (
-            <PlusIcon size={14} color={lastSeatCall ? colors.accent[700] : colors.neutral[700]} />
-          ) : null}
-          {/*
-           * Deliberately NOT the string "Needs a 4th" — TableCard already
-           * shows that exact text once, as a Tag next to the table label.
-           * Repeating it here would give `getByText('Needs a 4th')` two
-           * matches, and a screen reader two identical elements.
-           */}
-          <Text style={[styles.emptyText, lastSeatCall && styles.callingText]}>
-            {lastSeatCall ? 'Last seat' : 'Empty'}
-          </Text>
-        </Pressable>
-      ))}
+      {Array.from({ length: empties }, (_, index) => {
+        // Taking it yourself wins; a viewer who can't (a host already seated
+        // here) invites someone to it instead.
+        const onPress = onTakeSeat ?? onInviteToSeat;
+        const inviting = !onTakeSeat && Boolean(onInviteToSeat);
+        return (
+          <Pressable
+            key={`empty-${index}`}
+            style={({ pressed, hovered }: { pressed: boolean; hovered?: boolean }) => [
+              styles.seat,
+              (hovered || pressed) && onPress && !busy ? styles.pressed : null,
+            ]}
+            onPress={busy ? undefined : onPress}
+            disabled={busy || !onPress}
+            accessibilityRole="button"
+            accessibilityLabel={
+              inviting
+                ? `Invite someone to ${tableLabel}`
+                : lastSeatCall
+                  ? `Take the last seat at ${tableLabel}`
+                  : `Take a seat at ${tableLabel}`
+            }
+            aria-disabled={busy || !onPress}
+          >
+            <View style={[styles.circle, styles.emptyCircle, lastSeatCall ? styles.calling : null]}>
+              {onPress ? (
+                <PlusIcon size={24} color={lastSeatCall ? colors.accent[700] : colors.textMuted} />
+              ) : null}
+            </View>
+            {/*
+             * Deliberately NOT the string "Needs a 4th" — TableCard already
+             * shows that exact text once, as a label next to the table name.
+             * Repeating it here would give `getByText('Needs a 4th')` two
+             * matches, and a screen reader two identical elements.
+             */}
+            <Text style={[styles.emptyText, lastSeatCall && styles.callingText]} numberOfLines={1}>
+              {lastSeatCall ? 'Last seat' : 'Open'}
+            </Text>
+          </Pressable>
+        );
+      })}
 
       {sheet}
     </View>
@@ -334,15 +354,17 @@ function Avatar({
   pair,
   trophy,
   bookingId,
+  selected = false,
 }: {
   name: string | null;
   pair: AvatarPair;
   trophy?: boolean;
   bookingId: string;
+  selected?: boolean;
 }) {
   const initial = (name ?? '?').trim().charAt(0).toUpperCase() || '?';
   return (
-    <View style={[styles.avatar, { backgroundColor: pair.bg }]}>
+    <View style={[styles.circle, { backgroundColor: pair.bg }, selected ? styles.selected : null]}>
       <Text style={[styles.avatarText, { color: pair.fg }]}>{initial}</Text>
       {trophy ? (
         <View
@@ -358,14 +380,13 @@ function Avatar({
 }
 
 function SecondaryLine({ seat }: { seat: Seat }) {
+  // Only the points while scoring is in play: under a 56pt circle there
+  // is room for one short line, and "You" is already in the seat's label.
   const points = seat.points ?? null;
-  const parts = [seat.isYou ? 'You' : null, points !== null ? `${points} pts` : null].filter(
-    Boolean,
-  );
-  if (parts.length === 0) return null;
+  if (points === null) return null;
   return (
     <Text style={styles.secondary} numberOfLines={1}>
-      {parts.join(' · ')}
+      {`${points} pts`}
     </Text>
   );
 }
@@ -387,31 +408,28 @@ function InvitedSeat({
   open: boolean;
   onPress?: () => void;
 }) {
-  const shownName = seat.isYou ? 'You' : seat.name;
+  const shownName = seat.isYou ? 'You' : firstName(seat.name);
+  const initial = (seat.name ?? '').trim().charAt(0).toUpperCase();
   const content = (
     <>
-      <View style={styles.seatText}>
-        <Text style={[styles.name, styles.nameInvited]} numberOfLines={1} ellipsizeMode="tail">
-          {shownName ?? 'Invited'}
-        </Text>
-        {/* A named held seat carries its own tag; an anonymous one already
-            reads "Invited" as its name, so no second copy. */}
-        {shownName !== null ? <Text style={styles.secondary}>Invited</Text> : null}
+      <View style={[styles.circle, styles.invitedCircle, open ? styles.selected : null]}>
+        {initial ? <Text style={[styles.avatarText, styles.invitedInitial]}>{initial}</Text> : null}
       </View>
-      {onPress ? (
-        <View aria-hidden>
-          <ChevronDownIcon size={16} color={colors.neutral[600]} />
-        </View>
-      ) : null}
+      <Text style={[styles.name, styles.nameInvited]} numberOfLines={1} ellipsizeMode="tail">
+        {shownName ?? 'Invited'}
+      </Text>
+      {/* A named held seat carries its own tag; an anonymous one already
+          reads "Invited" as its name, so no second copy. */}
+      {shownName !== null ? <Text style={styles.secondary}>Invited</Text> : null}
     </>
   );
 
   if (!onPress) {
-    return <View style={[styles.seat, styles.invited]}>{content}</View>;
+    return <View style={styles.seat}>{content}</View>;
   }
   return (
     <Pressable
-      style={[styles.seat, styles.invited, open ? styles.selected : null]}
+      style={({ pressed }) => [styles.seat, pressed ? styles.pressed : null]}
       onPress={busy ? undefined : onPress}
       disabled={busy}
       accessibilityRole="button"
@@ -427,50 +445,37 @@ const styles = StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    columnGap: 14,
+    rowGap: 12,
   },
+  // One seat: the circle with its name under it, 64 wide so four sit in a
+  // row on the narrowest phone.
   seat: {
-    flexGrow: 1,
-    flexBasis: '44%',
-    // Two to a row: never let one long name widen its column.
-    maxWidth: '50%',
-    minWidth: 0,
-    height: 60,
-    borderRadius: radius.md,
-    flexDirection: 'row',
+    width: 64,
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    borderRadius: radius.md,
   },
-  filled: {
-    backgroundColor: colors.bg,
-    paddingHorizontal: 6,
-    paddingRight: 10,
-  },
-  selected: {
-    borderWidth: 2,
-    borderColor: colors.accent[500],
-  },
-  invited: {
-    paddingHorizontal: 12,
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: colors.neutral[600],
-    backgroundColor: 'transparent',
-  },
-  avatar: {
-    width: 32,
-    height: 32,
+  pressed: { opacity: 0.7 },
+  circle: {
+    width: 56,
+    height: 56,
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { fontFamily: type.bodyBold, fontSize: 16, lineHeight: 20 },
+  // The seat whose sheet is open: an ink ring.
+  selected: {
+    borderWidth: 2,
+    borderColor: colors.text,
+  },
+  avatarText: { fontFamily: type.bodyBold, fontSize: 20, lineHeight: 24 },
   trophyBadge: {
     position: 'absolute',
-    top: -5,
-    right: -5,
-    width: 18,
-    height: 18,
+    top: -2,
+    right: -2,
+    width: 20,
+    height: 20,
     borderRadius: radius.pill,
     backgroundColor: colors.accent[500],
     borderWidth: 2,
@@ -478,10 +483,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  // flexShrink/minWidth so a long name ellipsizes instead of pushing the
-  // chevron past the tile's rounded edge (Yoga's flexShrink defaults to 0).
-  seatText: { flex: 1, minWidth: 0 },
   name: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
     fontFamily: type.bodySemiBold,
     fontSize: 16,
     lineHeight: 20,
@@ -489,25 +493,33 @@ const styles = StyleSheet.create({
   },
   nameInvited: { color: colors.textMuted, fontStyle: 'italic' },
   secondary: {
+    alignSelf: 'stretch',
+    textAlign: 'center',
     fontFamily: type.bodyRegular,
     fontSize: 16,
     lineHeight: 20,
-    color: colors.neutral[700],
+    color: colors.textMuted,
   },
-  empty: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
+  invitedCircle: {
+    borderWidth: 2,
     borderStyle: 'dashed',
     borderColor: colors.neutral[400],
-    justifyContent: 'center',
-    gap: 6,
+    backgroundColor: invitedAvatar.bg,
+  },
+  invitedInitial: { color: invitedAvatar.fg },
+  emptyCircle: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: colors.neutral[400],
   },
   calling: { borderColor: colors.accent[500] },
   emptyText: {
-    fontFamily: type.bodySemiBold,
+    alignSelf: 'stretch',
+    textAlign: 'center',
+    fontFamily: type.bodyRegular,
     fontSize: 16,
     lineHeight: 20,
-    color: colors.neutral[700],
+    color: colors.textMuted,
   },
-  callingText: { color: colors.accent[700] },
+  callingText: { fontFamily: type.bodySemiBold, color: colors.accent[700] },
 });

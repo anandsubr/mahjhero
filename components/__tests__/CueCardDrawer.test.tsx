@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import CueCardDrawer, { CueCardsButton } from '../CueCardDrawer';
+import CueCardDrawer, { CueCardsRow } from '../CueCardDrawer';
 import { CUE_CARDS } from '../../lib/cue-cards';
 
 const cards = [
@@ -79,12 +79,12 @@ describe('CueCardDrawer', () => {
   });
 });
 
-describe('CueCardsButton', () => {
-  it('is a labelled button', () => {
+describe('CueCardsRow', () => {
+  it('is a labelled text row', () => {
     const onPress = vi.fn();
-    render(<CueCardsButton onPress={onPress} />);
+    render(<CueCardsRow onPress={onPress} />);
     const button = screen.getByRole('button', { name: 'Open cue cards' });
-    expect(button.textContent).toBe('Cue cards');
+    expect(button.textContent).toBe('Cue cards for the table');
     fireEvent.click(button);
     expect(onPress).toHaveBeenCalledTimes(1);
   });

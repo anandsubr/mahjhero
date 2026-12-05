@@ -788,7 +788,7 @@ describe('deliverBatch', () => {
 });
 
 describe("event reminder: Tonight's warm-up", () => {
-  const WARM_UP = { tiles: ['2B', '2B', 'J', '5D'], question: 'Which tile do you pass?' };
+  const WARM_UP = { title: '', tiles: ['2B', '2B', 'J', '5D'], question: 'Which tile do you pass?' };
 
   it('adds the question, the tiles in words, and where the answer is', () => {
     const message = renderMessage(
@@ -808,11 +808,34 @@ describe("event reminder: Tonight's warm-up", () => {
     );
   });
 
-  it('escapes the question in the HTML part', () => {
+  it('leads with the title when the puzzle has one', () => {
+    const message = renderMessage(
+      row({ kind: 'event_reminder', payload: { offset_minutes: 120 } }),
+      APP,
+      { warmUp: { ...WARM_UP, title: 'First Charleston' } },
+    );
+    expect(message.text).toContain("Tonight's warm-up: First Charleston. Which tile do you pass?");
+    expect(message.text).toContain('The tiles: 2 Bam, 2 Bam, Joker, 5 Dot.');
+    expect(message.text).toContain('The answer is on the game page once the game starts.');
+    expect(message.text).not.toMatch(/Right answer|options?:/i);
+  });
+
+  it("says Tomorrow's on a day-ahead reminder", () => {
+    const message = renderMessage(
+      row({ kind: 'event_reminder', payload: { offset_minutes: 1440 } }),
+      APP,
+      { warmUp: { ...WARM_UP, title: 'First Charleston' } },
+    );
+    expect(message.text).toContain("Tomorrow's warm-up: First Charleston. Which tile do you pass?");
+    expect(message.text).not.toContain("Tonight's warm-up");
+  });
+
+  it('escapes the title and question in the HTML part', () => {
     const message = renderMessage(row({ kind: 'event_reminder' }), APP, {
-      warmUp: { tiles: ['J'], question: 'Keep <b>it</b>?' },
+      warmUp: { title: '<i>Hi</i>', tiles: ['J'], question: 'Keep <b>it</b>?' },
     });
     expect(message.html).not.toContain('<b>it</b>');
+    expect(message.html).not.toContain('<i>Hi</i>');
   });
 
   it('is left out without a warm-up', () => {
@@ -840,10 +863,15 @@ describe("event reminder: Tonight's warm-up", () => {
 });
 
 describe('asEmailWarmUp', () => {
-  it('keeps the question and tiles, and never the answer', () => {
+  it('keeps the title, question and tiles, and never the answer', () => {
     expect(
-      asEmailWarmUp({ tiles: ['J'], question: ' Pass? ', options: ['a', 'b'], answer: 1, explanation: 'x' }),
-    ).toEqual({ tiles: ['J'], question: 'Pass?' });
+      asEmailWarmUp({ title: ' Pairs ', tiles: ['J', '2B'], question: ' Pass? ', answer: 1, explanation: 'x' }),
+    ).toEqual({ title: 'Pairs', tiles: ['J', '2B'], question: 'Pass?' });
+    expect(asEmailWarmUp({ tiles: ['J'], question: 'Pass?' })).toEqual({
+      title: '',
+      tiles: ['J'],
+      question: 'Pass?',
+    });
   });
 
   it('is null for nothing usable', () => {
