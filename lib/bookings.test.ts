@@ -906,15 +906,16 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
       'raised by move_in_host_rotation — lib/host-rotation.ts maps it by code 22023',
     'event host turn cannot be changed directly':
       'trigger (events_guard_host_turn) on public.events — only the host-ask functions write those columns',
-    // Host asks (20261205110000_host_turn_asks.sql): no client wrapper yet.
+    // Host asks (20261205110000_host_turn_asks.sql): lib/host-rotation.ts maps
+    // these by their raised text (answerHostTurn / assignHostAsk).
     'you are not being asked to host this game':
-      'raised by the host-ask accept/pass functions — no client wrapper in this module',
+      'raised by the host-ask functions — lib/host-rotation.ts maps it by its text',
     'this game has already started':
-      'raised by the host-ask accept/pass functions — no client wrapper in this module',
+      'raised by the host-ask functions — lib/host-rotation.ts maps it by its text',
     'hosts do not rotate in this group':
-      'raised by the host-ask functions — no client wrapper in this module',
+      'raised by the host-ask functions — lib/host-rotation.ts maps it by its text',
     'only the next game without a host can be asked':
-      'raised by the host-ask functions — no client wrapper in this module',
+      'raised by the host-ask functions — lib/host-rotation.ts maps it by its text',
   };
 
   function distinctRaisedMessages(): string[] {

@@ -30,7 +30,18 @@ const ERROR_MESSAGES: Record<string, string> = {
   P0002: "That person isn't in the rotation any more.",
 };
 
-function readableError(error: { code?: string } | null | undefined): string {
+/** Host-ask errors share SQLSTATEs with the rotation ones, so they match on the raised text. */
+const ASK_MESSAGES: { contains: string; message: string }[] = [
+  { contains: 'you are not being asked to host this game', message: "It isn't your turn to host this game any more." },
+  { contains: 'this game has already started', message: 'This game has already started.' },
+  { contains: 'hosts do not rotate in this group', message: "Hosts don't rotate in this group." },
+  { contains: 'only the next game without a host can be asked', message: 'Only the next game without a host can be asked.' },
+];
+
+function readableError(error: { code?: string; message?: string } | null | undefined): string {
+  const text = error?.message ?? '';
+  const ask = ASK_MESSAGES.find((candidate) => text.includes(candidate.contains));
+  if (ask) return ask.message;
   return (error?.code && ERROR_MESSAGES[error.code]) || GENERIC_ERROR;
 }
 
@@ -143,4 +154,14 @@ export function moveInHostRotation(clubId: string, profileId: string, newPositio
     target_profile: profileId,
     new_position: newPosition,
   });
+}
+
+/** The asked member answers: accept to host this game, or pass. */
+export function answerHostTurn(eventId: string, accept: boolean) {
+  return call('answerHostTurn', 'answer_host_turn', { target_event: eventId, accept });
+}
+
+/** Organizer-only: ask a rotation member to host the next game without a host. */
+export function assignHostAsk(eventId: string, profileId: string) {
+  return call('assignHostAsk', 'assign_host_ask', { target_event: eventId, target_profile: profileId });
 }

@@ -18,6 +18,7 @@ import RoundTimer from '../../../../../components/RoundTimer';
 import CueCardDrawer, { CueCardsRow } from '../../../../../components/CueCardDrawer';
 import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
+import HostTurnCard from '../../../../../components/game/HostTurnCard';
 import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
 import ThemeBand from '../../../../../components/hub/ThemeBand';
@@ -102,6 +103,12 @@ import {
 } from '../../../../../lib/events';
 import { gameHeadline } from '../../../../../lib/home';
 import { actorName } from '../../../../../lib/members';
+import {
+  answerHostTurn,
+  assignHostAsk,
+  fetchHostRotation,
+  type RotationEntry,
+} from '../../../../../lib/host-rotation';
 import { openThreadForEvent } from '../../../../../lib/messages';
 import {
   deleteRound,
@@ -255,6 +262,7 @@ export default function EventScreen() {
   // sheet's entry points are hidden on failure rather than opened onto an
   // empty picker.
   const [roster, setRoster] = useState<ClubMember[]>([]);
+  const [rotation, setRotation] = useState<RotationEntry[]>([]);
   const [rosterFailed, setRosterFailed] = useState(false);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
@@ -400,6 +408,9 @@ export default function EventScreen() {
     setRoster(rosterRows ?? []);
 
     setAcceptedCount(headcount);
+
+    // Host rotation (batch 4b-1): only a group whose hosts rotate needs it.
+    setRotation(loadedClub?.hosts_rotate ? ((await fetchHostRotation(clubId)) ?? []) : []);
 
     setSeries(
       loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null,
@@ -588,6 +599,27 @@ export default function EventScreen() {
   const now = new Date();
 
   const canBook = event.status === 'published' && new Date(event.starts_at) > now;
+
+  // A name for the host turn: the rotation, else the roster (a host who has
+  // since left the rotation is still a member).
+  function memberName(profileId: string | null | undefined): string | null {
+    if (!profileId) return null;
+    return (
+      rotation.find((r) => r.profileId === profileId)?.name ??
+      roster.find((m) => m.profile_id === profileId)?.display_name ??
+      null
+    );
+  }
+  const hostingName = firstName(memberName(event.host_id));
+  const showHostTurn = club.hosts_rotate === true && canBook && !event.host_id;
+
+  async function onAnswerHostTurn(accept: boolean) {
+    await run(() => answerHostTurn(event!.id, accept));
+  }
+
+  async function onAssignHostAsk(profileId: string) {
+    await run(() => assignHostAsk(event!.id, profileId));
+  }
 
   // A member's own already-confirmed booking can be placed or moved
   // through the whole live game, not just before kickoff --
@@ -1245,7 +1277,13 @@ export default function EventScreen() {
         date={formatEventDate(event.starts_at, club.timezone)}
         time={formatEventTime(event.starts_at, club.timezone).toLowerCase()}
         place={event.venue_name}
-        placeDetail={placeDetail(venuePlace, event.public_area)}
+        placeDetail={
+          hostingName
+            ? [`${hostingName}'s hosting`, placeDetail(venuePlace, event.public_area)]
+                .filter(Boolean)
+                .join(' \u00b7 ')
+            : placeDetail(venuePlace, event.public_area)
+        }
         calendar={
           event.status !== 'cancelled' && Date.parse(event.ends_at) > Date.now()
             ? {
@@ -1272,6 +1310,18 @@ export default function EventScreen() {
         }
         busy={busy}
       />
+
+      {showHostTurn ? (
+        <HostTurnCard
+          askedName={memberName(event.host_asked_id)}
+          isMe={event.host_asked_id === me}
+          isOrganizer={isOrganizer}
+          rotation={rotation}
+          onAnswer={(accept) => void onAnswerHostTurn(accept)}
+          onAssign={(profileId) => void onAssignHostAsk(profileId)}
+          busy={busy}
+        />
+      ) : null}
 
       {error ? <ErrorBanner message={error} /> : null}
       {myInvite && canBook ? (

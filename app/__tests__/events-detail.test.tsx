@@ -320,6 +320,20 @@ function liveEvent() {
   };
 }
 
+const fetchHostRotation = vi.fn();
+const answerHostTurn = vi.fn();
+const assignHostAsk = vi.fn();
+
+vi.mock('../../lib/host-rotation', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/host-rotation')>();
+  return {
+    ...actual,
+    fetchHostRotation: (...args: unknown[]) => fetchHostRotation(...args),
+    answerHostTurn: (...args: unknown[]) => answerHostTurn(...args),
+    assignHostAsk: (...args: unknown[]) => assignHostAsk(...args),
+  };
+});
+
 beforeEach(() => {
   fetchVenuePlace.mockResolvedValue({ address: '12 Elm St', locality: 'Newton' });
   shareGame.mockResolvedValue('copied');
@@ -333,6 +347,9 @@ beforeEach(() => {
     loading: false,
   });
   fetchClub.mockResolvedValue(CLUB);
+  fetchHostRotation.mockResolvedValue([]);
+  answerHostTurn.mockResolvedValue({ error: null });
+  assignHostAsk.mockResolvedValue({ error: null });
   fetchRoster.mockResolvedValue(MEMBER_ROLE);
   createInvite.mockResolvedValue({ id: 'new-invite', error: null });
   sendClubInviteEmail.mockResolvedValue({ error: null });
@@ -2582,5 +2599,31 @@ describe('game screen v3: a host without a seat', () => {
     );
     // The footer still invites.
     expect(screen.getByRole('button', { name: 'Invite players' })).toBeTruthy();
+  });
+});
+
+describe('host turn (batch 4b-1)', () => {
+  const ROTATION = [
+    { profileId: 'test-user', name: 'Ada Lee', position: 1, venueId: 'v0', placeName: "Ada's place", locality: null },
+    { profileId: 'p1', name: 'Carol Smith', position: 2, venueId: 'v1', placeName: "Carol's place", locality: 'Suwanee' },
+  ];
+
+  it('asks me to host when I am the asked member', async () => {
+    fetchClub.mockResolvedValue({ ...CLUB, hosts_rotate: true });
+    fetchHostRotation.mockResolvedValue(ROTATION);
+    fetchEvent.mockResolvedValue({ ...EVENT, host_asked_id: 'test-user', host_id: null });
+    render(<EventScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Host at my place' }));
+    await waitFor(() => expect(answerHostTurn).toHaveBeenCalledWith('event-1', true));
+  });
+
+  it('shows the host in the facts card, and no card, once someone accepted', async () => {
+    fetchClub.mockResolvedValue({ ...CLUB, hosts_rotate: true });
+    fetchHostRotation.mockResolvedValue(ROTATION);
+    fetchEvent.mockResolvedValue({ ...EVENT, host_asked_id: null, host_id: 'p1' });
+    render(<EventScreen />);
+    expect(await screen.findByText("Carol's hosting \u00b7 Newton")).toBeTruthy();
+    expect(screen.queryByText('Host at my place')).toBeNull();
+    expect(screen.queryByText("Nobody's hosting yet")).toBeNull();
   });
 });

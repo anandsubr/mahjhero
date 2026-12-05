@@ -38,6 +38,9 @@ export type ClubEvent = {
   public_area?: string;
   beginners_welcome?: boolean;
   host_sets?: number;
+  /** Host rotation (batch 4b-1): who is being asked, and who accepted. */
+  host_asked_id?: string | null;
+  host_id?: string | null;
   money_norm?: 'none' | 'quarters' | 'host_choice';
   money_note?: string;
   club_id: string;
@@ -218,7 +221,7 @@ export const EVENT_COLUMNS =
   'id, club_id, series_id, title, venue_id, notes, starts_at, ends_at, ' +
   'status, occurrence_date, overrides, check_in_required, fee_cents, ' +
   'min_spend_cents, game_mode, seating_mode, capacity, event_type, public_area, ' +
-  'beginners_welcome, host_sets, money_norm, money_note, venues(name), ' +
+  'beginners_welcome, host_sets, money_norm, money_note, host_asked_id, host_id, venues(name), ' +
   'event_tables(id, capacity, label), ' +
   'bookings(profile_id, status, event_table_id, group_id, invite_holds_seat)';
 
