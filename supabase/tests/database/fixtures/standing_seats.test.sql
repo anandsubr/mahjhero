@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(53);
+select plan(55);
 
 /*
  * Standing seats on repeating games (20261205120000_standing_seats.sql).
@@ -278,6 +278,45 @@ select is(
   (select host_asked_id from public.events where id = current_setting('ss.g1')::uuid),
   '99999999-0000-0000-0000-00000000f207'::uuid,
   'new_occurrence_books_holders_in_claim_order: the host ask still works alongside');
+
+-- ---------------------------------------------------------------------
+-- waitlisted_holders_keep_claim_order: several holders waitlisted on one
+-- new game in the same transaction still queue in claimed_at order (the
+-- waitlist is ordered by waitlisted_at first). On S2, as owner: Fred, Erin,
+-- Dan claimed in that order, and a one-seat game is added by hand.
+-- ---------------------------------------------------------------------
+insert into public.standing_seats (series_id, profile_id, claimed_at) values
+  ('55555555-0000-0000-0000-00000000f202', 'ffffffff-0000-0000-0000-00000000f206', now() - interval '3 hours'),
+  ('55555555-0000-0000-0000-00000000f202', 'eeeeeeee-0000-0000-0000-00000000f205', now() - interval '2 hours'),
+  ('55555555-0000-0000-0000-00000000f202', 'dddddddd-0000-0000-0000-00000000f204', now() - interval '1 hour');
+insert into public.events (
+  id, club_id, series_id, occurrence_date, title, venue_id, starts_at, ends_at,
+  seating_mode, capacity, created_by
+) values (
+  'e2e2e2e2-0000-0000-0000-00000000f202', 'c1c1c1c1-0000-0000-0000-00000000f201',
+  '55555555-0000-0000-0000-00000000f202', current_date + 50, 'Open capped',
+  '11111111-0000-0000-0000-00000000f201',
+  now() + interval '50 days', now() + interval '50 days 3 hours',
+  'open_seating', 1, 'aaaaaaaa-0000-0000-0000-00000000f201');
+set constraints all immediate;
+set constraints all deferred;
+
+select is(
+  (select array_agg(b.profile_id order by g.waitlisted_at, g.created_at, g.id)
+     from public.bookings b join public.booking_groups g on g.id = b.group_id
+    where b.event_id = 'e2e2e2e2-0000-0000-0000-00000000f202' and b.status = 'waitlisted'),
+  array['eeeeeeee-0000-0000-0000-00000000f205',
+        'dddddddd-0000-0000-0000-00000000f204']::uuid[],
+  'waitlisted_holders_keep_claim_order: Erin waits ahead of Dan, as they claimed');
+select ok(
+  (select g1.waitlisted_at < g2.waitlisted_at
+     from public.booking_groups g1, public.booking_groups g2
+    where g1.event_id = 'e2e2e2e2-0000-0000-0000-00000000f202'
+      and g2.event_id = 'e2e2e2e2-0000-0000-0000-00000000f202'
+      and g1.created_by = 'eeeeeeee-0000-0000-0000-00000000f205'
+      and g2.created_by = 'dddddddd-0000-0000-0000-00000000f204'),
+  'waitlisted_holders_keep_claim_order: their waitlist times differ, so the order is not left to chance');
+delete from public.standing_seats where series_id = '55555555-0000-0000-0000-00000000f202';
 
 -- ---------------------------------------------------------------------
 -- one_holder_failure_does_not_block_others

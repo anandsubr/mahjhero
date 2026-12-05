@@ -26,7 +26,8 @@
  * book_standing_seat(game, holder) -- internal. commit_booking's
  * single-player path without auth.uid(): lock the game, plan one seat, a
  * booking group of one created and booked by the holder, waitlisted when
- * there is no seat (then promote_waitlist, as commit_booking does). It
+ * there is no seat (then promote_waitlist, as commit_booking does), stamped
+ * with clock_timestamp() so holders waitlisted together keep claim order. It
  * quietly skips a game that is not published, has started, is invite-only,
  * where the holder already has a live booking (confirmed, waitlisted or
  * invited -- the same set assert_players_bookable refuses), or whose holder
@@ -149,7 +150,11 @@ begin
     target_event, ev.club_id, holder, null, true,
     case when seated then 'confirmed'::public.booking_group_status
          else 'waitlisted'::public.booking_group_status end,
-    case when seated then null else now() end)
+    -- clock_timestamp(), not now(): the deferred trigger books every holder
+    -- of a new game in one transaction, where now() is the same for all of
+    -- them and the waitlist (ordered by waitlisted_at first) would fall back
+    -- to random ids. Each holder's own time keeps them in claim order.
+    case when seated then null else clock_timestamp() end)
   returning id into new_group;
 
   if seated then
