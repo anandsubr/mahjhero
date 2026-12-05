@@ -9,10 +9,16 @@
  * person several alerts; instead refresh_host_ask(club) recomputes the ask
  * whenever that game, or the rotation behind it, may have changed:
  *   - events: AFTER INSERT; AFTER UPDATE OF status, starts_at, host_id,
- *     host_passed_ids (a game is created, cancelled, moved, accepted, passed)
+ *     host_passed_ids (a game is created, cancelled, moved, accepted, passed);
+ *     AFTER DELETE (shortening a series deletes its later games outright,
+ *     update_event_series in 20261021100000)
  *   - host_rotation: AFTER INSERT / UPDATE / DELETE (join, reorder, leave,
  *     and leaving the group, through club_members_drop_rotation)
  *   - clubs: AFTER UPDATE OF hosts_rotate (switched on or off)
+ *   - time: a game that starts while still asked never fires a trigger, so
+ *     the 'refresh-host-asks' cron job (every 15 minutes) calls
+ *     refresh_due_host_asks(), which clears asks on started games in every
+ *     rotating group and refreshes it, moving the ask to the next game.
  *
  * refresh_host_ask(target_club)
  *   1. Hosts rotate off, or nobody in the rotation: clear host_asked_id on
@@ -229,6 +235,10 @@ create trigger events_refresh_host_ask_update
   after update of status, starts_at, host_id, host_passed_ids on public.events
   for each row execute function public.refresh_host_ask_trigger();
 
+create trigger events_refresh_host_ask_delete
+  after delete on public.events
+  for each row execute function public.refresh_host_ask_trigger();
+
 create trigger host_rotation_refresh_host_ask
   after insert or update or delete on public.host_rotation
   for each row execute function public.refresh_host_ask_trigger();
@@ -366,3 +376,53 @@ $$;
 
 revoke execute on function public.assign_host_ask(uuid, uuid) from public, anon;
 grant execute on function public.assign_host_ask(uuid, uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- refresh_due_host_asks: the cron sweep. An ask on a game that has started
+-- unanswered is dropped and the group refreshed, so the rotation moves on to
+-- the next game instead of stalling until some other write. Internal.
+-- ---------------------------------------------------------------------------
+create function public.refresh_due_host_asks()
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  club  uuid;
+  prior text := current_setting('mahjhero.host_turn_write', true);
+begin
+  for club in
+    select id from public.clubs where hosts_rotate order by id
+  loop
+    perform set_config('mahjhero.host_turn_write', 'on', true);
+    update public.events set host_asked_id = null
+     where club_id = club and starts_at <= now() and host_asked_id is not null;
+    perform set_config('mahjhero.host_turn_write', coalesce(prior, ''), true);
+
+    perform public.refresh_host_ask(club);
+  end loop;
+end;
+$$;
+
+revoke execute on function public.refresh_due_host_asks() from public, anon, authenticated;
+
+/*
+ * Every 15 minutes, as postgres (see 20260823060000 for why no grant on
+ * `cron` is needed). Unscheduled first so a re-run is not an error.
+ */
+do $$
+begin
+  perform cron.unschedule('refresh-host-asks');
+exception
+  when others then
+    -- No such job. Nothing to clean up.
+    null;
+end;
+$$;
+
+select cron.schedule(
+  'refresh-host-asks',
+  '*/15 * * * *',
+  $$select public.refresh_due_host_asks()$$
+);

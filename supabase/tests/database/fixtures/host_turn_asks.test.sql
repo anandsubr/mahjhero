@@ -1,12 +1,12 @@
 begin;
 set local search_path to extensions, public;
-select plan(36);
+select plan(42);
 
 /*
  * The host-turn engine (20261205110000_host_turn_asks.sql). Alice runs two
  * groups with Hosts rotate on; Carol, Dan and Erin join each rotation in that
  * order (positions 1, 2, 3). Group One gets a single one-off game; Group Two
- * a weekly series, whose games g1, g2, g3, g4 (soonest first) carry the rest
+ * a weekly series, whose games g1 ... g6 (soonest first) carry the rest
  * of the story. Game ids are kept in transaction-local settings (turn.g1 ...)
  * so the RPC calls made as `authenticated` can name them.
  */
@@ -96,7 +96,7 @@ select set_config('turn.g' || n,
   (select id::text from public.events
     where series_id = '55555555-0000-0000-0000-00000000f102'
     order by starts_at offset n - 1 limit 1), true)
-  from generate_series(1, 4) n;
+  from generate_series(1, 6) n;
 
 select cmp_ok(
   (select count(*)::int from public.events
@@ -303,6 +303,49 @@ select is(
   'ask_moves_when_asked_member_leaves: with Carol gone, g4 asks Dan');
 
 -- ---------------------------------------------------------------------
+-- ask_moves_when_asked_game_deleted (shortening a series deletes its later
+-- games outright; here as the table owner)
+-- ---------------------------------------------------------------------
+delete from public.events where id = current_setting('turn.g4')::uuid;
+
+select is(
+  (select host_asked_id from public.events where id = current_setting('turn.g5')::uuid),
+  'dddddddd-0000-0000-0000-00000000f104'::uuid,
+  'ask_moves_when_asked_game_deleted: the next game asks Dan');
+
+-- ---------------------------------------------------------------------
+-- ask_moves_when_asked_game_starts: time passes with no write, so no
+-- trigger fires (simulated by moving g5 into the past with triggers off);
+-- the cron sweep moves the ask on.
+-- ---------------------------------------------------------------------
+set local session_replication_role = replica;
+update public.events set starts_at = now() - interval '1 hour'
+ where id = current_setting('turn.g5')::uuid;
+set local session_replication_role = origin;
+
+select is(
+  (select host_asked_id from public.events where id = current_setting('turn.g5')::uuid),
+  'dddddddd-0000-0000-0000-00000000f104'::uuid,
+  'ask_moves_when_asked_game_starts: before the sweep the started game is still asked');
+
+select public.refresh_due_host_asks();
+
+select is(
+  (select host_asked_id from public.events where id = current_setting('turn.g5')::uuid),
+  null, 'ask_moves_when_asked_game_starts: the started game no longer carries an ask');
+select is(
+  (select host_asked_id from public.events where id = current_setting('turn.g6')::uuid),
+  'dddddddd-0000-0000-0000-00000000f104'::uuid,
+  'ask_moves_when_asked_game_starts: the next game asks Dan');
+select is(
+  (select count(*)::int from cron.job
+    where jobname = 'refresh-host-asks' and schedule = '*/15 * * * *'),
+  1, 'ask_moves_when_asked_game_starts: the sweep runs every 15 minutes');
+select ok(
+  not has_function_privilege('authenticated', 'public.refresh_due_host_asks()', 'EXECUTE'),
+  'ask_moves_when_asked_game_starts: clients cannot call the sweep');
+
+-- ---------------------------------------------------------------------
 -- turning_off_clears_asks
 -- ---------------------------------------------------------------------
 set local role authenticated;
@@ -326,7 +369,7 @@ select is(
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000f101", "role": "authenticated"}';
 select throws_ok(
-  $$select public.assign_host_ask(current_setting('turn.g4')::uuid, 'dddddddd-0000-0000-0000-00000000f104')$$,
+  $$select public.assign_host_ask(current_setting('turn.g6')::uuid, 'dddddddd-0000-0000-0000-00000000f104')$$,
   '23514', null, 'assign is refused while Hosts rotate is off');
 select throws_ok(
   $$select public.assign_host_ask('e0e0e0e0-0000-0000-0000-00000000f101', 'aaaaaaaa-0000-0000-0000-00000000f101')$$,
