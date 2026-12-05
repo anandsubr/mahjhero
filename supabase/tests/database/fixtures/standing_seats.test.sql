@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(47);
+select plan(53);
 
 /*
  * Standing seats on repeating games (20261205120000_standing_seats.sql).
@@ -280,6 +280,60 @@ select is(
   'new_occurrence_books_holders_in_claim_order: the host ask still works alongside');
 
 -- ---------------------------------------------------------------------
+-- one_holder_failure_does_not_block_others
+-- ---------------------------------------------------------------------
+-- A test-only trigger (rolled back with the test) makes booking Dan fail.
+-- Extending the horizon to 72 days makes exactly one more game.
+create function public.standing_test_refuse_dan()
+returns trigger language plpgsql as $$
+begin
+  raise exception 'refused for the test' using errcode = 'P0001';
+end;
+$$;
+create trigger standing_test_refuse_dan
+  before insert on public.bookings
+  for each row when (new.profile_id = 'dddddddd-0000-0000-0000-00000000f204')
+  execute function public.standing_test_refuse_dan();
+
+select is(public.materialize_one_series('55555555-0000-0000-0000-00000000f201', 72), 1,
+  'one_holder_failure_does_not_block_others: one new game');
+-- The skipped holder is reported as a WARNING; keep the test output quiet.
+set local client_min_messages to error;
+select lives_ok($$set constraints all immediate$$,
+  'one_holder_failure_does_not_block_others: the booking trigger does not abort');
+set local client_min_messages to notice;
+set constraints all deferred;
+drop trigger standing_test_refuse_dan on public.bookings;
+drop function public.standing_test_refuse_dan();
+
+select set_config('ss.g72',
+  (select id::text from public.events
+    where series_id = '55555555-0000-0000-0000-00000000f201'
+      and occurrence_date = (select max(occurrence_date) from public.events
+                              where series_id = '55555555-0000-0000-0000-00000000f201')),
+  true);
+select isnt(current_setting('ss.g72'), '',
+  'one_holder_failure_does_not_block_others: the game still exists');
+select is(
+  (select array_agg(profile_id order by profile_id) from public.bookings
+    where event_id = current_setting('ss.g72')::uuid and source = 'standing'
+      and status in ('confirmed', 'waitlisted')),
+  array['cccccccc-0000-0000-0000-00000000f203',
+        'eeeeeeee-0000-0000-0000-00000000f205',
+        'ffffffff-0000-0000-0000-00000000f206']::uuid[],
+  'one_holder_failure_does_not_block_others: the other holders are booked');
+select is(
+  (select count(*)::int from public.booking_groups
+    where event_id = current_setting('ss.g72')::uuid
+      and created_by = 'dddddddd-0000-0000-0000-00000000f204'),
+  0, 'one_holder_failure_does_not_block_others: nothing half-made for Dan');
+select is(
+  (select count(*)::int from public.standing_seats
+    where series_id = '55555555-0000-0000-0000-00000000f201'
+      and profile_id = 'dddddddd-0000-0000-0000-00000000f204'),
+  1, 'one_holder_failure_does_not_block_others: Dan keeps his standing seat');
+
+-- ---------------------------------------------------------------------
 -- missing_one_game_keeps_standing_seat
 -- ---------------------------------------------------------------------
 set local role authenticated;
@@ -412,20 +466,20 @@ select is(
 update public.event_series
    set seating_mode = 'assigned_tables', capacity = null, table_count = 1
  where id = '55555555-0000-0000-0000-00000000f201';
-select public.materialize_one_series('55555555-0000-0000-0000-00000000f201', 77);
+select public.materialize_one_series('55555555-0000-0000-0000-00000000f201', 84);
 set constraints all immediate;
 select is(
   (select count(*)::int from public.bookings b
      join public.events e on e.id = b.event_id
     where e.series_id = '55555555-0000-0000-0000-00000000f201'
-      and e.occurrence_date > current_date + 70
+      and e.occurrence_date > current_date + 72
       and b.profile_id = 'ffffffff-0000-0000-0000-00000000f206'),
   0, 'leaving_group_drops_standing_seat: a former member is not booked into new games');
 select cmp_ok(
   (select count(*)::int from public.bookings b
      join public.events e on e.id = b.event_id
     where e.series_id = '55555555-0000-0000-0000-00000000f201'
-      and e.occurrence_date > current_date + 70
+      and e.occurrence_date > current_date + 72
       and b.profile_id = 'dddddddd-0000-0000-0000-00000000f204'
       and b.source = 'standing' and b.status = 'confirmed'),
   '>=', 1, 'leaving_group_drops_standing_seat: remaining holders still are, with a seat');

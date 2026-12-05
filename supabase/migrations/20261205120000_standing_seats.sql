@@ -39,7 +39,11 @@
  * game has any tables, see zero seats on an assigned-tables game, and put
  * every holder on the waitlist. Deferred, it runs at the end of the same
  * transaction (or at SET CONSTRAINTS ... IMMEDIATE), once the tables exist
- * and before the game is visible to anyone else. It is independent of the
+ * and before the game is visible to anyone else. Because it runs at commit,
+ * outside materialize_event_series's per-series exception blocks, each
+ * holder's booking is wrapped in its own exception block: a failure is a
+ * WARNING and skips that holder for that game, never aborting the commit
+ * (and with it the whole nightly materialization). It is independent of the
  * host-ask insert trigger (20261205110000): that one writes only
  * events.host_asked_id and the outbox; this one writes only bookings.
  *
@@ -329,7 +333,17 @@ begin
      where series_id = new.series_id
      order by claimed_at, profile_id
   loop
-    perform public.book_standing_seat(new.id, h.profile_id);
+    -- This runs at commit, outside materialize_event_series's per-series
+    -- exception blocks: an error here would abort the whole nightly
+    -- materialization. One holder's failure skips that holder only; they
+    -- keep their standing seat and can still book this game by hand.
+    begin
+      perform public.book_standing_seat(new.id, h.profile_id);
+    exception when others then
+      raise warning 'standing seat booking skipped for % on game %: %',
+        h.profile_id, new.id, sqlerrm
+        using detail = sqlstate;
+    end;
   end loop;
   return null;
 end;
