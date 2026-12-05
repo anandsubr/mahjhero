@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(25);
+select plan(41);
 
 -- Alice hosts the group; Carol and Dan are members; Bob is an outsider.
 insert into auth.users (id, email) values
@@ -97,22 +97,113 @@ select is(
   'dddddddd-0000-0000-0000-00000000f004,cccccccc-0000-0000-0000-00000000f003',
   'Dan is 1, Carol is 2');
 
--- Leaving closes the gap
+-- Changing my saved place: members in the rotation only, and only their own.
+set local request.jwt.claims = '{"sub": "bbbbbbbb-0000-0000-0000-00000000f002", "role": "authenticated"}';
+select throws_ok(
+  $$select public.update_my_home_place('c1c1c1c1-0000-0000-0000-00000000f001', 'Bob''s', '', '')$$,
+  '42501', null, 'update_my_home_place: an outsider is refused');
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000f001", "role": "authenticated"}';
+select throws_ok(
+  $$select public.update_my_home_place('c1c1c1c1-0000-0000-0000-00000000f001', 'Alice''s', '', '')$$,
+  'P0002', null, 'update_my_home_place: a member not in the rotation is refused');
+set local request.jwt.claims = '{"sub": "cccccccc-0000-0000-0000-00000000f003", "role": "authenticated"}';
+select lives_ok(
+  $$select public.update_my_home_place('c1c1c1c1-0000-0000-0000-00000000f001', 'Carol''s new place', '2 Oak St', 'Duluth')$$,
+  'update_my_home_place: Carol changes her place');
+reset role;
+select is(
+  (select v.name || '|' || v.address_line || '|' || v.locality
+     from public.host_rotation r join public.venues v on v.id = r.venue_id
+    where r.profile_id = 'cccccccc-0000-0000-0000-00000000f003'),
+  'Carol''s new place|2 Oak St|Duluth', 'update_my_home_place: her venue is updated');
+select is(
+  (select v.name from public.host_rotation r join public.venues v on v.id = r.venue_id
+    where r.profile_id = 'dddddddd-0000-0000-0000-00000000f004'),
+  'Dan''s place', 'update_my_home_place: nobody else''s place changes');
+select is(
+  (select position from public.host_rotation
+    where profile_id = 'cccccccc-0000-0000-0000-00000000f003'),
+  2, 'update_my_home_place: her spot is kept');
+
+-- Removing someone else: organizers only.
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "cccccccc-0000-0000-0000-00000000f003", "role": "authenticated"}';
+select throws_ok(
+  $$select public.remove_from_host_rotation('c1c1c1c1-0000-0000-0000-00000000f001', 'dddddddd-0000-0000-0000-00000000f004')$$,
+  '42501', null, 'remove_from_host_rotation: a member cannot remove someone');
+set local request.jwt.claims = '{"sub": "bbbbbbbb-0000-0000-0000-00000000f002", "role": "authenticated"}';
+select throws_ok(
+  $$select public.remove_from_host_rotation('c1c1c1c1-0000-0000-0000-00000000f001', 'dddddddd-0000-0000-0000-00000000f004')$$,
+  '42501', null, 'remove_from_host_rotation: an outsider cannot remove someone');
+reset role;
+select is(
+  (select count(*)::int from public.host_rotation), 2,
+  'remove_from_host_rotation: both refusals left the rotation alone');
+
+-- Leaving closes the gap, and the home stops being a live group venue.
+select set_config('rot.dan_home',
+  (select venue_id::text from public.host_rotation
+    where profile_id = 'dddddddd-0000-0000-0000-00000000f004'), true);
+set local role authenticated;
 set local request.jwt.claims = '{"sub": "dddddddd-0000-0000-0000-00000000f004", "role": "authenticated"}';
 select public.leave_host_rotation('c1c1c1c1-0000-0000-0000-00000000f001');
 select is(
   (select position from public.host_rotation
     where profile_id = 'cccccccc-0000-0000-0000-00000000f003'),
   1, 'after Dan leaves, Carol is position 1');
-
--- Leaving the group removes the rotation row (as the table owner: members
--- cannot delete membership rows directly)
 reset role;
+select isnt(
+  (select archived_at from public.venues where id = current_setting('rot.dan_home')::uuid),
+  null, 'home_archived_on_leave: Dan''s place is archived when he leaves the rotation');
+
+-- Carol (asked on the Tuesday game since she joined) hosts it at her place;
+-- Dan rejoins. Then Alice removes Carol: the gap closes, her home is
+-- archived, and the game she is hosting keeps its place.
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "cccccccc-0000-0000-0000-00000000f003", "role": "authenticated"}';
+select public.answer_host_turn('e1e1e1e1-0000-0000-0000-00000000f001', true);
+set local request.jwt.claims = '{"sub": "dddddddd-0000-0000-0000-00000000f004", "role": "authenticated"}';
+select public.join_host_rotation('c1c1c1c1-0000-0000-0000-00000000f001', 'Dan''s place', '', 'Duluth');
+reset role;
+select set_config('rot.carol_home',
+  (select venue_id::text from public.host_rotation
+    where profile_id = 'cccccccc-0000-0000-0000-00000000f003'), true);
+select is(
+  (select venue_id from public.events where id = 'e1e1e1e1-0000-0000-0000-00000000f001'),
+  current_setting('rot.carol_home')::uuid,
+  'the Tuesday game is at Carol''s place');
+
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000f001", "role": "authenticated"}';
+select lives_ok(
+  $$select public.remove_from_host_rotation('c1c1c1c1-0000-0000-0000-00000000f001', 'cccccccc-0000-0000-0000-00000000f003')$$,
+  'remove_from_host_rotation: the host removes Carol');
+reset role;
+select is(
+  (select string_agg(profile_id::text || '@' || position, ',' order by position) from public.host_rotation),
+  'dddddddd-0000-0000-0000-00000000f004@1',
+  'remove_from_host_rotation: Carol is gone and Dan closes the gap');
+select isnt(
+  (select archived_at from public.venues where id = current_setting('rot.carol_home')::uuid),
+  null, 'home_archived_on_remove: Carol''s place is archived');
+select is(
+  (select venue_id from public.events where id = 'e1e1e1e1-0000-0000-0000-00000000f001'),
+  current_setting('rot.carol_home')::uuid,
+  'home_archived_on_remove: the game she hosts there keeps its place');
+
+-- Leaving the group removes the rotation row and archives the home (as the
+-- table owner: members cannot delete membership rows directly)
+select set_config('rot.dan_home',
+  (select venue_id::text from public.host_rotation
+    where profile_id = 'dddddddd-0000-0000-0000-00000000f004'), true);
 delete from public.club_members
- where profile_id = 'cccccccc-0000-0000-0000-00000000f003';
+ where profile_id = 'dddddddd-0000-0000-0000-00000000f004';
 select is(
   (select count(*)::int from public.host_rotation), 0,
   'deleting a membership removes the rotation row');
+select isnt(
+  (select archived_at from public.venues where id = current_setting('rot.dan_home')::uuid),
+  null, 'home_archived_on_leaving_group: Dan''s place is archived');
 
 -- The guard. authenticated has no UPDATE on events today (writes go through
 -- definer functions), so grant it inside this rolled-back transaction to prove

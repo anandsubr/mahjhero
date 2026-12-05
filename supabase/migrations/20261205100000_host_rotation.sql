@@ -33,6 +33,17 @@
  * A member leaves by having their club_members row deleted, or by the row's
  * status moving off 'active' (removed / pending). Either removes their
  * rotation row and closes the gap.
+ *
+ * Leaving the rotation archives the home
+ * However a rotation row goes -- leave_host_rotation, an organizer's
+ * remove_from_host_rotation, leaving the group, or the profiles FK cascade
+ * when an account is deleted -- the AFTER DELETE trigger
+ * host_rotation_archive_home sets archived_at on its saved place, as
+ * archive_venue does. Archived venues drop out of the group's Venues list
+ * and the game form's typeahead, so nobody can keep scheduling at a former
+ * member's address; games already set there keep their venue_id. A trigger
+ * rather than a step in host_rotation_remove, so the cascade path is covered
+ * too.
  */
 
 alter table public.clubs
@@ -357,3 +368,23 @@ create trigger club_members_drop_rotation_update
   execute function public.club_members_drop_rotation();
 
 revoke execute on function public.club_members_drop_rotation() from public, anon, authenticated;
+
+/* Whatever removed the rotation row, its home stops being a live venue. */
+create function public.host_rotation_archive_home()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.venues set archived_at = now()
+   where id = old.venue_id and archived_at is null;
+  return null;
+end;
+$$;
+
+create trigger host_rotation_archive_home
+  after delete on public.host_rotation
+  for each row execute function public.host_rotation_archive_home();
+
+revoke execute on function public.host_rotation_archive_home() from public, anon, authenticated;
