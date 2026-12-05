@@ -112,6 +112,25 @@ export async function fetchHostRotation(clubId: string): Promise<RotationEntry[]
   }
 }
 
+/**
+ * The one game of the group that can carry a host ask (its soonest upcoming
+ * published game without a host; `host_ask_target`), or null when there is
+ * none or it could not be read.
+ */
+export async function fetchHostAskTarget(clubId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.rpc('host_ask_target', { target_club: clubId });
+    if (error) {
+      console.error('fetchHostAskTarget failed', error);
+      return null;
+    }
+    return typeof data === 'string' ? data : null;
+  } catch (cause) {
+    console.error('fetchHostAskTarget failed', cause);
+    return null;
+  }
+}
+
 /** Organizer-only. */
 export function setHostsRotate(clubId: string, enabled: boolean) {
   return call('setHostsRotate', 'set_hosts_rotate', { target_club: clubId, enabled });

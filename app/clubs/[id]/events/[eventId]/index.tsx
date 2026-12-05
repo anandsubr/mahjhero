@@ -107,6 +107,7 @@ import { actorName } from '../../../../../lib/members';
 import {
   answerHostTurn,
   assignHostAsk,
+  fetchHostAskTarget,
   fetchHostRotation,
   type RotationEntry,
 } from '../../../../../lib/host-rotation';
@@ -271,6 +272,8 @@ export default function EventScreen() {
   // empty picker.
   const [roster, setRoster] = useState<ClubMember[]>([]);
   const [rotation, setRotation] = useState<RotationEntry[]>([]);
+  // The one game of the group that can carry a host ask (host_ask_target).
+  const [hostAskTarget, setHostAskTarget] = useState<string | null>(null);
   // Standing seats on a repeating game (batch 4b-1), and how many games the
   // member's last claim could only waitlist them for.
   const [standingSeats, setStandingSeats] = useState<StandingSeats | null>(null);
@@ -422,7 +425,11 @@ export default function EventScreen() {
     setAcceptedCount(headcount);
 
     // Host rotation (batch 4b-1): only a group whose hosts rotate needs it.
-    setRotation(loadedClub?.hosts_rotate ? ((await fetchHostRotation(clubId)) ?? []) : []);
+    const [loadedRotation, loadedAskTarget] = loadedClub?.hosts_rotate
+      ? await Promise.all([fetchHostRotation(clubId), fetchHostAskTarget(clubId)])
+      : [null, null];
+    setRotation(loadedRotation ?? []);
+    setHostAskTarget(loadedAskTarget);
 
     const loadedSeries = loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null;
     setSeries(loadedSeries);
@@ -630,7 +637,15 @@ export default function EventScreen() {
     );
   }
   const hostingName = firstName(memberName(event.host_id));
-  const showHostTurn = club.hosts_rotate === true && canBook && !event.host_id;
+  // Only the game the group's ask is on gets the card: one carrying an ask,
+  // or (for an organizer's "Nobody's hosting yet") the group's soonest
+  // unhosted game. Later games wait their turn and show nothing; an
+  // organizer's pick there would be refused anyway.
+  const showHostTurn =
+    club.hosts_rotate === true &&
+    canBook &&
+    !event.host_id &&
+    (!!event.host_asked_id || event.id === hostAskTarget);
 
   async function onAnswerHostTurn(accept: boolean) {
     await run(() => answerHostTurn(event!.id, accept));

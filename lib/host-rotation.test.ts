@@ -8,6 +8,7 @@ vi.mock('./supabase', () => ({
 import { GENERIC_ERROR } from './constants';
 import {
   defaultPlaceName,
+  fetchHostAskTarget,
   joinHostRotation,
   leaveHostRotation,
   moveInHostRotation,
@@ -78,6 +79,23 @@ describe('host rotation wrappers', () => {
     expect((await leaveHostRotation('c1')).error).toBe(GENERIC_ERROR);
     rpc.mockRejectedValue(new Error('offline'));
     expect((await leaveHostRotation('c1')).error).toBe(GENERIC_ERROR);
+  });
+});
+
+describe('fetchHostAskTarget', () => {
+  it('returns the game id the group may ask on', async () => {
+    rpc.mockResolvedValue({ data: 'event-1', error: null });
+    expect(await fetchHostAskTarget('c1')).toBe('event-1');
+    expect(rpc).toHaveBeenLastCalledWith('host_ask_target', { target_club: 'c1' });
+  });
+
+  it('is null when there is none, on error, and never throws', async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect(await fetchHostAskTarget('c1')).toBeNull();
+    rpc.mockResolvedValue({ data: null, error: { code: 'XX000', message: 'boom' } });
+    expect(await fetchHostAskTarget('c1')).toBeNull();
+    rpc.mockRejectedValue(new Error('offline'));
+    expect(await fetchHostAskTarget('c1')).toBeNull();
   });
 });
 

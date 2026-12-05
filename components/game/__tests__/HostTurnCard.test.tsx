@@ -36,6 +36,16 @@ describe('HostTurnCard', () => {
     expect(onAnswer).toHaveBeenLastCalledWith(false);
   });
 
+  it('lets an organizer ask someone else while someone is asked', () => {
+    const { onAssign } = setup({ isOrganizer: true, askedName: 'Carol Smith' });
+    expect(screen.getByText("Whose house is next? Carol's turn.")).toBeTruthy();
+    expect(screen.queryByText("Nobody's hosting yet")).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask someone else' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dee Jones' }));
+    expect(onAssign).toHaveBeenCalledWith('p2');
+    expect(screen.queryByRole('button', { name: 'Dee Jones' })).toBeNull();
+  });
+
   it("tells others whose turn it is, with no buttons", () => {
     setup({ askedName: 'Carol Smith' });
     expect(screen.getByText("Whose house is next? Carol's turn.")).toBeTruthy();

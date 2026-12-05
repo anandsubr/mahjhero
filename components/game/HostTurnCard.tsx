@@ -9,10 +9,12 @@ import { colors, space, type } from '../../lib/theme';
 
 /**
  * Whose house is next (batch 4b-1), under the game's facts card while the
- * game has no host. The asked member sees "Host at my place" (secondary) and
+ * game has no host. The game screen renders it only on the game the group's
+ * ask is on. The asked member sees "Host at my place" (secondary) and
  * "Pass this time" (ghost) -- the game screen's one terracotta fill stays the
- * footer's primary. Everyone else just sees whose turn it is; an organizer
- * with nobody asked can pick someone from the rotation.
+ * footer's primary. Everyone else sees whose turn it is. An organizer can
+ * always pick someone from the rotation by hand: "Ask someone" when nobody
+ * is asked, "Ask someone else" (ghost) while someone is.
  */
 export default function HostTurnCard({
   askedName,
@@ -49,19 +51,23 @@ export default function HostTurnCard({
     );
   }
 
-  if (askedName) {
+  if (!askedName && !isOrganizer) return null;
+
+  const title = askedName
+    ? `Whose house is next? ${firstName(askedName) ?? askedName}'s turn.`
+    : "Nobody's hosting yet";
+
+  if (!isOrganizer) {
     return (
       <Card>
-        <Text style={styles.title}>{`Whose house is next? ${firstName(askedName) ?? askedName}'s turn.`}</Text>
+        <Text style={styles.title}>{title}</Text>
       </Card>
     );
   }
 
-  if (!isOrganizer) return null;
-
   return (
     <Card>
-      <Text style={styles.title}>Nobody's hosting yet</Text>
+      <Text style={styles.title}>{title}</Text>
       {picking ? (
         <View style={styles.list}>
           {rotation.map((entry) => (
@@ -83,9 +89,15 @@ export default function HostTurnCard({
         </View>
       ) : (
         <View style={styles.buttons}>
-          <Button variant="secondary" big={false} disabled={busy} onPress={() => setPicking(true)} accessibilityLabel="Ask someone">
-            Ask someone
-          </Button>
+          {askedName ? (
+            <Button variant="ghost" big={false} disabled={busy} onPress={() => setPicking(true)} accessibilityLabel="Ask someone else">
+              Ask someone else
+            </Button>
+          ) : (
+            <Button variant="secondary" big={false} disabled={busy} onPress={() => setPicking(true)} accessibilityLabel="Ask someone">
+              Ask someone
+            </Button>
+          )}
         </View>
       )}
     </Card>
