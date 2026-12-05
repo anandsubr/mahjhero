@@ -4,10 +4,11 @@
  *
  * One ask at a time
  * Only a group's soonest upcoming game that has no host yet (published,
- * starts_at > now(), host_id null) carries an ask. Series materialization
- * creates several games at once, so asking on every insert would send one
- * person several alerts; instead refresh_host_ask(club) recomputes the ask
- * whenever that game, or the rotation behind it, may have changed:
+ * starts_at > now(), host_id null; host_ask_target(club), also read by the
+ * game screen) carries an ask. Series materialization creates several games
+ * at once, so asking on every insert would send one person several alerts;
+ * instead refresh_host_ask(club) recomputes the ask whenever that game, or
+ * the rotation behind it, may have changed:
  *   - events: AFTER INSERT; AFTER UPDATE OF status, starts_at, host_id,
  *     host_passed_ids (a game is created, cancelled, moved, accepted, passed);
  *     AFTER DELETE (shortening a series deletes its later games outright,
@@ -23,24 +24,32 @@
  * refresh_host_ask(target_club)
  *   1. Hosts rotate off, or nobody in the rotation: clear host_asked_id on
  *      the group's future games; done.
- *   2. g := the soonest unhosted game (above). Clear host_asked_id on every
- *      other future game of the group.
+ *   2. g := host_ask_target(club), the soonest unhosted game (above). Clear
+ *      host_asked_id on every other future game of the group.
  *   3. If g's current ask is still valid -- that person is still in the
  *      rotation and not in g.host_passed_ids -- keep it. This is what makes a
  *      hand-picked ask (assign_host_ask) stick through later refreshes.
  *   4. Otherwise: last := host_id of the group's game with the latest
- *      starts_at among games with a host (past or future, any status). Walk
- *      the rotation from last's position + 1 (wrapping; position 1 if there
- *      is no such game or last has left the rotation), skipping anyone in
- *      g.host_passed_ids. First hit is asked; nobody left means no ask.
+ *      starts_at among games with a host (past or future), ignoring
+ *      cancelled games -- a host whose game is cancelled keeps their turn.
+ *      Walk the rotation in position order from the member after last
+ *      (wrapping; the first member if there is no such game or last has
+ *      left the rotation), skipping anyone in g.host_passed_ids. First hit
+ *      is asked; nobody left means no ask.
  *   5. A new non-null ask queues a 'host_turn' alert, deduped on
  *      'host_turn:<game>:<person>', so the same person is never alerted twice
  *      for the same game however often the ask is recomputed.
  *
- * Rotation changes span statements (host_rotation_remove deletes, then closes
- * the gap; move_in_host_rotation shifts, then places), so refresh skips while
- * the positions are not exactly 1..n and lets the final statement's trigger
- * do the work.
+ * Positions: the walk ranks the rotation with row_number() over (order by
+ * position), so it only relies on the order of positions, never on them
+ * being exactly 1..n. A gap is harmless: host_rotation_remove deletes and
+ * then closes the gap in a second statement, and a row removed by the
+ * profiles FK cascade (account deletion) may never have its gap closed at
+ * all. Do not reintroduce a 1..n assumption -- it would stall such a group
+ * for good. The one state refresh skips is duplicate positions: only
+ * move_in_host_rotation's middle statement (the unique constraint is
+ * deferred) produces them, and its final statement restores a strict order
+ * and refreshes again.
  *
  * Recursion: refresh writes only events.host_asked_id, which is in no
  * trigger's column list, so it never re-fires itself. A transaction-scoped
@@ -84,6 +93,34 @@ alter table public.events
     references public.profiles(id) on delete set null;
 
 -- ---------------------------------------------------------------------------
+-- host_ask_target: the one game of a group that may carry an ask. Shared by
+-- refresh_host_ask and assign_host_ask (definers, so they see every game)
+-- and called by the game screen, which shows the host-turn card's "Nobody's
+-- hosting yet" state only on this game. Invoker: a member reads it through
+-- events RLS, so it reveals nothing they could not select themselves.
+-- Organizers, the only ones the empty state is for, see every published
+-- game, so for them it is always the same game the engine uses.
+-- ---------------------------------------------------------------------------
+create function public.host_ask_target(target_club uuid)
+returns uuid
+language sql
+stable
+set search_path = public
+as $$
+  select e.id
+    from public.events e
+   where e.club_id = target_club
+     and e.status = 'published'
+     and e.starts_at > now()
+     and e.host_id is null
+   order by e.starts_at, e.id
+   limit 1;
+$$;
+
+revoke execute on function public.host_ask_target(uuid) from public, anon;
+grant execute on function public.host_ask_target(uuid) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- refresh_host_ask: internal, called by the triggers below.
 -- ---------------------------------------------------------------------------
 create function public.refresh_host_ask(target_club uuid)
@@ -95,12 +132,11 @@ as $$
 declare
   rotating     boolean;
   total        int;
-  top_pos      int;
   distinct_pos int;
   g            record;
   last_host    uuid;
-  last_pos     int;
-  start_pos    int;
+  last_rank    int;
+  start_rank   int;
   asked        uuid;
   prior        text := current_setting('mahjhero.host_turn_write', true);
 begin
@@ -115,8 +151,8 @@ begin
 
   <<body>>
   begin
-    select count(*), coalesce(max(position), 0), count(distinct position)
-      into total, top_pos, distinct_pos
+    select count(*), count(distinct position)
+      into total, distinct_pos
       from public.host_rotation where club_id = target_club;
 
     -- 1. Off, or nobody to ask.
@@ -126,23 +162,18 @@ begin
       exit body;
     end if;
 
-    -- Mid-change: a leave or reorder is between its statements (a gap, or a
-    -- deferred duplicate). Its last statement restores 1..n and refreshes
-    -- again; asking from the half-done list could pick, and keep, the wrong
-    -- person.
-    if top_pos <> total or distinct_pos <> total then
+    -- Mid-reorder: move_in_host_rotation is between its statements (a
+    -- deferred duplicate position). Its last statement restores a strict
+    -- order and refreshes again; asking from the half-done list could pick,
+    -- and keep, the wrong person. Gaps are fine (see the header).
+    if distinct_pos <> total then
       exit body;
     end if;
 
     -- 2. The one game that may carry an ask.
     select e.id, e.starts_at, e.host_asked_id, e.host_passed_ids into g
       from public.events e
-     where e.club_id = target_club
-       and e.status = 'published'
-       and e.starts_at > now()
-       and e.host_id is null
-     order by e.starts_at, e.id
-     limit 1;
+     where e.id = public.host_ask_target(target_club);
 
     update public.events set host_asked_id = null
      where club_id = target_club and starts_at > now() and host_asked_id is not null
@@ -160,24 +191,28 @@ begin
       exit body;
     end if;
 
-    -- 4. The person after the most recent accepted host, skipping passes.
+    -- 4. The person after the most recent accepted host (cancelled games
+    -- don't count), skipping passes. Ranks, not raw positions: see header.
     select e.host_id into last_host
       from public.events e
      where e.club_id = target_club and e.host_id is not null
+       and e.status <> 'cancelled'
      order by e.starts_at desc, e.id desc
      limit 1;
 
-    select position into last_pos from public.host_rotation
-     where club_id = target_club and profile_id = last_host;
+    select r.rank into last_rank
+      from (select profile_id, row_number() over (order by position) as rank
+              from public.host_rotation where club_id = target_club) r
+     where r.profile_id = last_host;
 
-    start_pos := case when last_pos is null or last_pos >= total then 1
-                      else last_pos + 1 end;
+    start_rank := case when last_rank is null or last_rank >= total then 1
+                       else last_rank + 1 end;
 
     select r.profile_id into asked
-      from public.host_rotation r
-     where r.club_id = target_club
-       and not (r.profile_id = any(g.host_passed_ids))
-     order by (r.position - start_pos + total) % total
+      from (select profile_id, row_number() over (order by position) as rank
+              from public.host_rotation where club_id = target_club) r
+     where not (r.profile_id = any(g.host_passed_ids))
+     order by (r.rank - start_rank + total) % total
      limit 1;
 
     if asked is distinct from g.host_asked_id then
@@ -345,14 +380,7 @@ begin
 
   -- Only the soonest unhosted game carries an ask; an ask anywhere else
   -- would be cleared by the next refresh.
-  select e.id into next_id
-    from public.events e
-   where e.club_id = ev.club_id
-     and e.status = 'published'
-     and e.starts_at > now()
-     and e.host_id is null
-   order by e.starts_at, e.id
-   limit 1;
+  next_id := public.host_ask_target(ev.club_id);
   if next_id is distinct from target_event then
     raise exception 'only the next game without a host can be asked'
       using errcode = '23514';
