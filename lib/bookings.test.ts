@@ -918,11 +918,11 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
       'raised by the host-ask functions — lib/host-rotation.ts maps it by its text',
     // Standing seats (20261205120000_standing_seats.sql).
     'standing seats full':
-      'raised by claim_standing_seat — mapped in lib/standing-seats.ts (Task 7)',
+      'raised by claim_standing_seat — mapped by text in lib/standing-seats.ts, not through this module',
     'invite_only':
-      'raised by claim_standing_seat — mapped in lib/standing-seats.ts (Task 7)',
+      'raised by claim_standing_seat — mapped by text in lib/standing-seats.ts, not through this module',
     'this series has ended':
-      'raised by claim_standing_seat — mapped in lib/standing-seats.ts (Task 7)',
+      'raised by claim_standing_seat — mapped by text in lib/standing-seats.ts, not through this module',
   };
 
   function distinctRaisedMessages(): string[] {

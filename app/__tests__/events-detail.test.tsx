@@ -334,6 +334,20 @@ vi.mock('../../lib/host-rotation', async (importOriginal) => {
   };
 });
 
+const fetchStandingSeats = vi.fn();
+const claimStandingSeat = vi.fn();
+const releaseStandingSeat = vi.fn();
+
+vi.mock('../../lib/standing-seats', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/standing-seats')>();
+  return {
+    ...actual,
+    fetchStandingSeats: (...args: unknown[]) => fetchStandingSeats(...args),
+    claimStandingSeat: (...args: unknown[]) => claimStandingSeat(...args),
+    releaseStandingSeat: (...args: unknown[]) => releaseStandingSeat(...args),
+  };
+});
+
 beforeEach(() => {
   fetchVenuePlace.mockResolvedValue({ address: '12 Elm St', locality: 'Newton' });
   shareGame.mockResolvedValue('copied');
@@ -348,6 +362,9 @@ beforeEach(() => {
   });
   fetchClub.mockResolvedValue(CLUB);
   fetchHostRotation.mockResolvedValue([]);
+  fetchStandingSeats.mockResolvedValue({ holders: [], limit: 4 });
+  claimStandingSeat.mockResolvedValue({ error: null, booked: 2, waitlisted: 0 });
+  releaseStandingSeat.mockResolvedValue({ error: null });
   answerHostTurn.mockResolvedValue({ error: null });
   assignHostAsk.mockResolvedValue({ error: null });
   fetchRoster.mockResolvedValue(MEMBER_ROLE);
@@ -2625,5 +2642,54 @@ describe('host turn (batch 4b-1)', () => {
     expect(await screen.findByText("Carol's hosting \u00b7 Newton")).toBeTruthy();
     expect(screen.queryByText('Host at my place')).toBeNull();
     expect(screen.queryByText("Nobody's hosting yet")).toBeNull();
+  });
+});
+
+describe('Standing seats', () => {
+  const SERIES = {
+    id: 'series-1',
+    club_id: 'club-1',
+    title: 'Thursday Mahjong',
+    venue_id: 'venue-0',
+    notes: '',
+    frequency: 'weekly' as const,
+    weekday: 4,
+    nth_week: null,
+    start_time: '19:00',
+    duration_minutes: 180,
+    table_count: 1,
+    starts_on: '2026-01-01',
+    ends_on: null,
+    ended_at: null,
+  };
+  const FUTURE = new Date(Date.now() + 30 * 86_400_000).toISOString();
+
+  it('offers "Hold my seat every week" on a series game, and claims on press', async () => {
+    fetchSeries.mockResolvedValue(SERIES);
+    fetchEvent.mockResolvedValue({ ...EVENT, series_id: 'series-1', starts_at: FUTURE });
+    render(<EventScreen />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Hold my seat every week' }));
+    await vi.waitFor(() => expect(claimStandingSeat).toHaveBeenCalledWith('series-1'));
+    expect(fetchStandingSeats).toHaveBeenCalledWith('series-1', 'club-1');
+  });
+
+  it('shows no row on a game that is not part of a series', async () => {
+    render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    expect(screen.queryByRole('button', { name: /Hold my seat/ })).toBeNull();
+    expect(fetchStandingSeats).not.toHaveBeenCalled();
+  });
+
+  it('shows no row on an invite-only series game', async () => {
+    fetchSeries.mockResolvedValue(SERIES);
+    fetchEvent.mockResolvedValue({
+      ...EVENT,
+      series_id: 'series-1',
+      starts_at: FUTURE,
+      game_mode: 'invite_only',
+    });
+    render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    expect(screen.queryByRole('button', { name: /Hold my seat/ })).toBeNull();
   });
 });

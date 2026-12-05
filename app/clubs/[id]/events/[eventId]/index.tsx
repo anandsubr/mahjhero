@@ -19,6 +19,7 @@ import CueCardDrawer, { CueCardsRow } from '../../../../../components/CueCardDra
 import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
 import HostTurnCard from '../../../../../components/game/HostTurnCard';
+import StandingSeatRow from '../../../../../components/game/StandingSeatRow';
 import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
 import ThemeBand from '../../../../../components/hub/ThemeBand';
@@ -109,6 +110,13 @@ import {
   fetchHostRotation,
   type RotationEntry,
 } from '../../../../../lib/host-rotation';
+import {
+  claimStandingSeat,
+  fetchStandingSeats,
+  releaseStandingSeat,
+  standingSeatLabel,
+  type StandingSeats,
+} from '../../../../../lib/standing-seats';
 import { openThreadForEvent } from '../../../../../lib/messages';
 import {
   deleteRound,
@@ -263,6 +271,10 @@ export default function EventScreen() {
   // empty picker.
   const [roster, setRoster] = useState<ClubMember[]>([]);
   const [rotation, setRotation] = useState<RotationEntry[]>([]);
+  // Standing seats on a repeating game (batch 4b-1), and how many games the
+  // member's last claim could only waitlist them for.
+  const [standingSeats, setStandingSeats] = useState<StandingSeats | null>(null);
+  const [standingWaitlisted, setStandingWaitlisted] = useState(0);
   const [rosterFailed, setRosterFailed] = useState(false);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
@@ -412,8 +424,15 @@ export default function EventScreen() {
     // Host rotation (batch 4b-1): only a group whose hosts rotate needs it.
     setRotation(loadedClub?.hosts_rotate ? ((await fetchHostRotation(clubId)) ?? []) : []);
 
-    setSeries(
-      loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null,
+    const loadedSeries = loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null;
+    setSeries(loadedSeries);
+    setStandingSeats(
+      loadedEvent?.series_id &&
+        loadedSeries &&
+        !loadedSeries.ended_at &&
+        loadedEvent.game_mode !== 'invite_only'
+        ? await fetchStandingSeats(loadedEvent.series_id, clubId)
+        : null,
     );
     setReady(true);
 
@@ -619,6 +638,19 @@ export default function EventScreen() {
 
   async function onAssignHostAsk(profileId: string) {
     await run(() => assignHostAsk(event!.id, profileId));
+  }
+
+  async function onClaimStandingSeat() {
+    await run(async () => {
+      const result = await claimStandingSeat(event!.series_id!);
+      setStandingWaitlisted(result.error ? 0 : result.waitlisted);
+      return result;
+    });
+  }
+
+  async function onReleaseStandingSeat(profileId?: string) {
+    setStandingWaitlisted(0);
+    await run(() => releaseStandingSeat(event!.series_id!, profileId));
   }
 
   // A member's own already-confirmed booking can be placed or moved
@@ -1708,6 +1740,20 @@ export default function EventScreen() {
           </Text>
         </Card>
       )}
+
+      {series && standingSeats && event.status !== 'cancelled' ? (
+        <StandingSeatRow
+          label={standingSeatLabel(series.frequency)}
+          holders={standingSeats.holders}
+          limit={standingSeats.limit}
+          mine={standingSeats.holders.some((h) => h.profileId === me)}
+          isOrganizer={isOrganizer}
+          onClaim={() => void onClaimStandingSeat()}
+          onRelease={(profileId) => void onReleaseStandingSeat(profileId)}
+          busy={busy}
+          waitlistedNote={standingWaitlisted}
+        />
+      ) : null}
 
       {roundsFailed ? (
         <Text style={styles.help}>Could not load rounds for this game.</Text>
