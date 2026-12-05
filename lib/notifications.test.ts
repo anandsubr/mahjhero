@@ -170,6 +170,22 @@ describe('describeNotification', () => {
     expect(result.href).toBe('/clubs/club-1/games');
   });
 
+  it('host_turn: asks them to host, with the date, and links to the game', () => {
+    const result = describeNotification(
+      row({
+        kind: 'host_turn',
+        event_title: 'Thursday Mahjong',
+        event_starts_at: '2026-09-09T00:00:00.000Z',
+        payload: { event_id: 'event-1', starts_at: '2026-09-09T00:00:00.000Z' },
+      }),
+    );
+    expect(result.headline).toBe('Your turn to host');
+    expect(result.detail).toMatch(
+      /^Your turn to host Thursday Mahjong on Tue 8 Sept?\. Can you have it at your place\?$/,
+    );
+    expect(result.href).toBe('/clubs/club-1/events/event-1');
+  });
+
   it('booking_cancelled_by_member', () => {
     const result = describeNotification(row({ kind: 'booking_cancelled_by_member', actor_name: 'Ben' }));
     expect(result.headline).toBe('A seat opened up');

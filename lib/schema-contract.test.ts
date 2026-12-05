@@ -543,6 +543,8 @@ describe.runIf(reachable || required)('events schema contract', () => {
         'event_type', 'public_area', 'beginners_welcome',
         // Batch 2b: the night's sets and money choice.
         'host_sets', 'money_norm', 'money_note',
+        // Batch 4b-1: who is asked to host, and who accepted.
+        'host_asked_id', 'host_id',
         'event_tables', 'bookings',
       ].sort(),
     );

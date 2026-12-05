@@ -52,6 +52,7 @@ const ALL_KINDS: OutboxKind[] = [
   'booking_cancelled_by_member',
   'night_interest',
   'join_request',
+  'host_turn',
 ];
 
 describe('renderMessage', () => {
@@ -123,6 +124,7 @@ describe('renderMessage', () => {
     { kind: 'booking_cancelled_by_member', field: 'text', phrase: 'their seat is open' },
     { kind: 'night_interest', field: 'subject', phrase: 'wants a regular game' },
     { kind: 'join_request', field: 'subject', phrase: 'asked to join' },
+    { kind: 'host_turn', field: 'subject', phrase: 'Your turn to host' },
   ];
 
   it.each(DISTINGUISHING_CONTENT)(
@@ -180,6 +182,14 @@ describe('renderMessage', () => {
     expect(message.subject).toBe('Your invite to Tuesday night was withdrawn');
     expect(message.text).toContain(`${APP}/clubs/${r.club_id}`);
     expect(message.text).not.toContain(`/events/${r.event_id}`);
+  });
+
+  it('asks the member to host and links to the game', () => {
+    const r = row({ kind: 'host_turn' });
+    const message = renderMessage(r, APP);
+    expect(message.subject).toBe('Your turn to host: Tuesday night');
+    expect(message.text).toContain('Can you have it at your place?');
+    expect(message.text).toContain(`${APP}/clubs/${r.club_id}/events/${r.event_id}`);
   });
 
   it('tells the sender when an accepted invitee drops out', () => {
