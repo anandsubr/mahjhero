@@ -8,6 +8,8 @@ import ErrorBanner from '../../../components/ErrorBanner';
 import { ConfirmSheet } from '../../../components/GameForm';
 import ClubCodeField from '../../../components/home/ClubCodeField';
 import ClubCover from '../../../components/hub/ClubCover';
+import ThemeSettingsSection from '../../../components/hub/ThemeSettingsSection';
+import { setPuzzleEnabled } from '../../../lib/puzzles';
 import Screen from '../../../components/Screen';
 import TextField from '../../../components/TextField';
 import Toggle from '../../../components/Toggle';
@@ -63,7 +65,7 @@ const SHOW_COVER = false;
 
 /**
  * Club settings (organizers only): the invite link (share, approval, on/off,
- * reset, area), the cover photo and colour, the club code, the invite-only
+ * reset, area), the theme (components/hub/ThemeSettingsSection.tsx), the cover photo and colour, the club code, the invite-only
  * default for new games, and links to Venues and Import a roster. Reached from the hub header's gear; everyone else is
  * sent to the hub's Games section.
  *
@@ -245,6 +247,17 @@ export default function ClubSettingsScreen() {
     }
   }
 
+  async function onTogglePuzzle(next: boolean) {
+    if (!club) return;
+    setError(null);
+    const { error: toggleError } = await setPuzzleEnabled(club.id, next);
+    if (toggleError) {
+      setError(toggleError);
+      return;
+    }
+    patchClub({ puzzle_enabled: next });
+  }
+
   async function onToggleAdvanced(next: boolean) {
     if (advancedBusyRef.current) return;
     advancedBusyRef.current = true;
@@ -352,6 +365,8 @@ export default function ClubSettingsScreen() {
         />
       ) : null}
 
+      <ThemeSettingsSection clubId={club.id} />
+
       <View style={styles.section}>
         <View style={styles.codeRow}>
           <Text style={styles.codeText}>{`Group code: ${club.code}`}</Text>
@@ -412,6 +427,15 @@ export default function ClubSettingsScreen() {
           value={club.default_game_mode === 'invite_only'}
           onValueChange={onToggleDefaultGameMode}
           accessibilityLabel="New games default to invite-only"
+        />
+      </View>
+
+      <View style={styles.gameModeRow}>
+        <Text style={styles.help}>Show a warm-up puzzle on game pages</Text>
+        <Toggle
+          value={club.puzzle_enabled !== false}
+          onValueChange={onTogglePuzzle}
+          accessibilityLabel="Show a warm-up puzzle on game pages"
         />
       </View>
 

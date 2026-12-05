@@ -18,6 +18,7 @@ import {
   LogOutIcon,
   MessageCircleIcon,
   PeopleIcon,
+  TileIcon,
   UserMinusIcon,
 } from '../components/icons';
 import { resetCalendarFeed } from '../lib/calendar-feed';
@@ -347,6 +348,14 @@ export default function ProfileScreen() {
               title="Greetings"
               subtitle="Daily greeting. Not shown in the app right now"
               onPress={() => router.push('/admin/greetings')}
+            />
+          ) : null}
+          {isAdmin ? (
+            <SettingsRow
+              icon={<TileIcon size={18} color={colors.accent[700]} />}
+              title="Puzzles"
+              subtitle="Tonight's warm-up for game pages"
+              onPress={() => router.push('/admin/puzzles')}
             />
           ) : null}
           {isAdmin ? (

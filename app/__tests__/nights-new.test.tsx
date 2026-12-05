@@ -45,7 +45,7 @@ describe('Host a Mahj Night', () => {
     fireEvent.change(screen.getByLabelText('Address'), { target: { value: '12 Oak Lane' } });
     fireEvent.change(screen.getByLabelText('Area to show on the invite'), { target: { value: 'Suwanee' } });
     fireEvent.click(screen.getByRole('button', { name: '3 tables' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Peony theme' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jade Garden theme' }));
     fireEvent.click(screen.getByRole('button', { name: '2 sets' }));
     fireEvent.click(screen.getByRole('button', { name: "Host's choice" }));
     fireEvent.change(screen.getByLabelText('What are you playing for?'), { target: { value: 'A dollar a game' } });
@@ -56,7 +56,7 @@ describe('Host a Mahj Night', () => {
       address: '12 Oak Lane',
       area: 'Suwanee',
       tables: 3,
-      themeId: 'peony',
+      themeId: 'jade',
       beginnersWelcome: true,
       startTime: '19:00',
       durationMinutes: 180,
@@ -65,6 +65,14 @@ describe('Host a Mahj Night', () => {
       moneyNote: 'A dollar a game',
     });
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/e/tok_abcdefghijklmnopqrstuvwx?created=1'));
+  });
+
+  it('offers Dottie & the Sparrows first, preselected, and Jade Garden; not Peony', () => {
+    render(<NewMahjNightScreen />);
+    const dottie = screen.getByRole('button', { name: 'Dottie & the Sparrows theme' });
+    expect(dottie.getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Jade Garden theme' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Peony theme' })).toBeNull();
   });
 
   it('says how many more sets the tables need', () => {

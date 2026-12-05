@@ -81,6 +81,13 @@ vi.mock('../../lib/mahj-nights', async (importOriginal) => {
   };
 });
 
+const fetchClubTheme = vi.fn();
+const setClubTheme = vi.fn();
+vi.mock('../../lib/club-theme', () => ({
+  fetchClubTheme: (...a: unknown[]) => fetchClubTheme(...a),
+  setClubTheme: (...a: unknown[]) => setClubTheme(...a),
+}));
+
 import ClubSettingsScreen from '../clubs/[id]/settings';
 
 const LINK = {
@@ -118,6 +125,8 @@ beforeEach(() => {
   setClubAdvanced.mockResolvedValue({ error: null });
   fetchGroupLinkSettings.mockResolvedValue(LINK);
   setLinkRequiresApproval.mockResolvedValue(true);
+  fetchClubTheme.mockResolvedValue(null);
+  setClubTheme.mockResolvedValue(true);
   setClubArea.mockResolvedValue(true);
   shareGroupLink.mockResolvedValue('copied');
   copyGroupLink.mockResolvedValue(true);
@@ -179,7 +188,9 @@ describe('cover', () => {
     expect(screen.queryByRole('button', { name: 'Upload photo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Replace photo' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Remove photo' })).toBeNull();
-    expect(screen.queryAllByRole('radio')).toHaveLength(0);
+    // The only radios are the Theme section's (batch 4a), not swatches.
+    expect(screen.queryByRole('radiogroup', { name: 'Cover colour' })).toBeNull();
+    expect(screen.queryByRole('radio', { name: 'Deep jade' })).toBeNull();
   });
 });
 
@@ -290,5 +301,41 @@ describe('game mode and links', () => {
     expect(push).toHaveBeenCalledWith('/clubs/c1/venues');
     fireEvent.click(screen.getByRole('button', { name: 'Import a roster from a spreadsheet' }));
     expect(push).toHaveBeenCalledWith('/clubs/c1/import');
+  });
+});
+
+describe('theme', () => {
+  it('offers the free themes and no theme, with none selected for an unthemed group', async () => {
+    render(<ClubSettingsScreen />);
+    const none = await screen.findByRole('radio', { name: 'No theme' });
+    expect(none.getAttribute('aria-checked')).toBe('true');
+    const names = screen.getAllByRole('radio').map((r) => r.getAttribute('aria-label'));
+    expect(names).toEqual(['Dottie & the Sparrows', 'Jade Garden', 'No theme']);
+  });
+
+  it('sets and clears the theme through setClubTheme', async () => {
+    render(<ClubSettingsScreen />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Dottie & the Sparrows' }));
+    await waitFor(() => expect(setClubTheme).toHaveBeenCalledWith('c1', 'dottie'));
+    await waitFor(() =>
+      expect(screen.getByRole('radio', { name: 'Dottie & the Sparrows' }).getAttribute('aria-checked')).toBe('true'),
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'No theme' }));
+    await waitFor(() => expect(setClubTheme).toHaveBeenCalledWith('c1', null));
+  });
+
+  it("keeps a retired theme listed while it is the group's own", async () => {
+    fetchClubTheme.mockResolvedValue('peony');
+    render(<ClubSettingsScreen />);
+    const peony = await screen.findByRole('radio', { name: 'Peony' });
+    expect(peony.getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('says so when the theme cannot be saved', async () => {
+    setClubTheme.mockResolvedValue(false);
+    render(<ClubSettingsScreen />);
+    fireEvent.click(await screen.findByRole('radio', { name: 'Jade Garden' }));
+    expect(await screen.findByText('Could not change the theme. Try again.')).toBeTruthy();
+    expect(screen.getByRole('radio', { name: 'No theme' }).getAttribute('aria-checked')).toBe('true');
   });
 });

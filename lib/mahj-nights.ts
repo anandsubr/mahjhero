@@ -3,6 +3,7 @@ import { Platform, Share } from 'react-native';
 import { supabase } from './supabase';
 import { sendClubInviteEmail } from './clubs';
 import type { MyGame } from './my-games';
+import type { WarmUp } from './puzzles';
 
 /**
  * Mahj Nights (pivot batch 2): a one-off party. Underneath it is a hidden
@@ -76,6 +77,8 @@ export type EventPage = {
   keep_playing?: boolean;
   /** First names of guests who asked for a regular game, in the order they asked. */
   wants_more_names?: string[];
+  /** The night's warm-up puzzle (batch 4a); the answer only once it starts. */
+  warm_up?: WarmUp | null;
 };
 
 export type HostRsvp = {

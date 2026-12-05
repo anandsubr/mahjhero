@@ -17,6 +17,11 @@ import CompactHeader from '../../../../../components/CompactHeader';
 import ErrorBanner from '../../../../../components/ErrorBanner';
 import RoundTimer from '../../../../../components/RoundTimer';
 import AddToCalendar from '../../../../../components/AddToCalendar';
+import CueCardDrawer, { CueCardsButton } from '../../../../../components/CueCardDrawer';
+import WarmUpCard from '../../../../../components/WarmUpCard';
+import ThemeBand from '../../../../../components/hub/ThemeBand';
+import { fetchWarmUp, type WarmUp } from '../../../../../lib/puzzles';
+import { loadCueCardsAutoOpened, markCueCardsAutoOpened, shouldAutoOpen } from '../../../../../lib/cue-cards';
 import { appOrigin } from '../../../../../lib/mahj-nights';
 import Screen from '../../../../../components/Screen';
 import TableCard from '../../../../../components/TableCard';
@@ -97,8 +102,10 @@ import {
 import { useGuides } from '../../../../../lib/use-guides';
 import { goBack } from '../../../../../lib/navigation';
 import { useSession } from '../../../../../lib/session';
+import { supabase } from '../../../../../lib/supabase';
 import { addHours } from '../../../../../lib/time';
 import { colors, radius, space, type } from '../../../../../lib/theme';
+import { findTheme } from '../../../../../lib/themes';
 
 /**
  * The member-facing view of one game. What a member sees: the time and
@@ -184,6 +191,14 @@ export default function EventScreen() {
   const [isOrganizer, setIsOrganizer] = useState(false);
   const [mySkillLevel, setMySkillLevel] = useState<SkillLevel | null>(null);
   const [ready, setReady] = useState(false);
+  // Cue cards (batch 4a): open by themselves once per game, on this device,
+  // for a new player -- "I'm new" on their Mahj Night RSVP, or a Beginner
+  // skill level.
+  const [cueCardsOpen, setCueCardsOpen] = useState(false);
+  const [rsvpIsBeginner, setRsvpIsBeginner] = useState<boolean | null>(null);
+  const cueCardsTried = useRef(false);
+  // Tonight's warm-up (batch 4a): the weekly puzzle, answer from the start.
+  const [warmUp, setWarmUp] = useState<WarmUp | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Written synchronously and cleared on every exit path -- `busy` state
@@ -403,6 +418,51 @@ export default function EventScreen() {
   const stubHeader = (
     <CompactHeader divider={false} onBack={onBack} backLabel="Back" kind={null} title="" />
   );
+
+  useEffect(() => {
+    if (!eventId || !session) return;
+    let cancelled = false;
+    supabase.rpc('my_event_rsvp_is_beginner', { target_event: eventId }).then(({ data }) => {
+      if (!cancelled) setRsvpIsBeginner(data === true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, session?.user.id]);
+
+  useEffect(() => {
+    if (!eventId || !session) return;
+    let cancelled = false;
+    const load = () => fetchWarmUp(eventId).then((w) => {
+      if (!cancelled) setWarmUp(w);
+    });
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [eventId, session?.user.id]);
+
+  // Fetch again at the start time, so the answer appears without a reload.
+  useEffect(() => {
+    if (!warmUp || warmUp.revealed || !event) return;
+    const wait = Date.parse(event.starts_at) - Date.now();
+    if (wait > 24 * 60 * 60 * 1000) return;
+    const timer = setTimeout(() => {
+      void fetchWarmUp(eventId).then(setWarmUp);
+    }, Math.max(wait, 0) + 1000);
+    return () => clearTimeout(timer);
+  }, [warmUp, event?.starts_at, eventId]);
+
+  useEffect(() => {
+    if (!ready || !eventId || cueCardsTried.current) return;
+    if (!shouldAutoOpen({ skillLevel: mySkillLevel, rsvpIsBeginner, alreadyOpened: false })) return;
+    cueCardsTried.current = true;
+    loadCueCardsAutoOpened(eventId).then((already) => {
+      if (already) return;
+      setCueCardsOpen(true);
+      markCueCardsAutoOpened(eventId);
+    });
+  }, [ready, eventId, mySkillLevel, rsvpIsBeginner]);
 
   if (loading) {
     return (
@@ -1045,6 +1105,15 @@ export default function EventScreen() {
         ) : null
       }
     >
+      {/*
+        The group's theme (batch 4a), as the same band the group's hub
+        header shows, so a game reads as part of its group. No theme, or one
+        this build doesn't know, draws nothing.
+      */}
+      {(() => {
+        const theme = findTheme(club.theme_id);
+        return theme ? <ThemeBand theme={theme} /> : null;
+      })()}
       <View style={styles.titleBlock}>
         <View style={styles.row}>
           <View style={styles.titleRow}>
@@ -1121,9 +1190,13 @@ export default function EventScreen() {
             }}
           />
         ) : null}
+        {event.status !== 'cancelled' ? (
+          <CueCardsButton onPress={() => setCueCardsOpen(true)} />
+        ) : null}
       </View>
 
       {error ? <ErrorBanner message={error} /> : null}
+      {event.status !== 'cancelled' ? <WarmUpCard warmUp={warmUp} /> : null}
       {myInvite && canBook ? (
         <Card>
           <Text style={styles.inviteBanner}>
@@ -1708,6 +1781,8 @@ export default function EventScreen() {
           </View>
         );
       })()}
+
+      <CueCardDrawer visible={cueCardsOpen} onClose={() => setCueCardsOpen(false)} />
 
       {isBringingSomeone ? (
         <BringSomeoneSheet

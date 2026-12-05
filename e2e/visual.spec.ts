@@ -1341,6 +1341,24 @@ test.describe('signed in', () => {
         await captureScreen(page, vp, `event-detail-${vp.name}.png`, SEAT_AVATAR_MASK);
       });
 
+      // A group with a theme (batch 4a) shows the same art band on its game
+      // screen as on its hub header. The seeded club has no theme, so this
+      // one test gives it Dottie and puts it back afterwards.
+      test(`event detail with a group theme at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const { error } = await admin.from('clubs').update({ theme_id: 'dottie' }).eq('id', seeded.clubId);
+        if (error) throw error;
+        try {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          await expect(page.getByText('2 tables · 8 seats')).toBeVisible();
+          await expect(page.getByTestId('theme-band-dottie')).toBeVisible();
+          await captureScreen(page, vp, `event-detail-themed-${vp.name}.png`, SEAT_AVATAR_MASK);
+        } finally {
+          await admin.from('clubs').update({ theme_id: null }).eq('id', seeded.clubId);
+        }
+      });
+
       // The rounds section, pictured for the first time -- and the only
       // baseline in this suite where it has anything to show. Every other
       // seeded event here (this describe's own `seeded.eventId` above, and

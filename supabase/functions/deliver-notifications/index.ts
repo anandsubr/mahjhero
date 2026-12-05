@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.111.0';
 import { deliverBatch, type Report } from './batch.ts';
 import { SmtpSender } from '../_shared/smtp.ts';
 import type { RenderRow } from './types.ts';
+import { asEmailWarmUp, type WarmUps } from './warm-up.ts';
 
 /**
  * This file is the HTTP handler Deno Deploy runs — environment wiring plus
@@ -143,6 +144,8 @@ Deno.serve(async (req: Request): Promise<Response> => {
   }
 
   const rows = (data ?? []) as RenderRow[];
+  const warmUps = await loadWarmUps(supabase, rows);
+  const themes = await loadClubThemes(supabase, rows);
 
   const sender = new SmtpSender({
     host: required('SMTP_HOST'),
@@ -184,9 +187,64 @@ Deno.serve(async (req: Request): Promise<Response> => {
     },
   };
 
-  const result = await deliverBatch(rows, sender, required('PUBLIC_APP_URL'), report);
+  const result = await deliverBatch(rows, sender, required('PUBLIC_APP_URL'), report, warmUps, themes);
 
   return new Response(JSON.stringify({ claimed: rows.length, ...result }), {
     headers: { 'Content-Type': 'application/json' },
   });
 });
+
+/**
+ * The warm-up puzzle (event_warm_up, 20261201090000) for each game an
+ * event_reminder row in this batch points at, once per game. A failed or
+ * empty read just leaves that game out: the reminder goes without it.
+ */
+/**
+ * Each group's theme id, for the email header band (batch 4a). One read per
+ * batch; a failure only costs the band, never the email.
+ */
+async function loadClubThemes(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  rows: RenderRow[],
+): Promise<Map<string, string | null>> {
+  const themes = new Map<string, string | null>();
+  const clubIds = [...new Set(rows.map((r) => r.club_id).filter((id): id is string => !!id))];
+  if (clubIds.length === 0) return themes;
+  try {
+    const { data, error } = await supabase.from('clubs').select('id, theme_id').in('id', clubIds);
+    if (error) throw error;
+    for (const c of (data ?? []) as { id: string; theme_id: string | null }[]) themes.set(c.id, c.theme_id);
+  } catch (cause) {
+    console.error('deliver-notifications: club themes failed', cause);
+  }
+  return themes;
+}
+
+async function loadWarmUps(
+  supabase: {
+    rpc(fn: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: unknown }>;
+  },
+  rows: RenderRow[],
+): Promise<WarmUps> {
+  const warmUps: WarmUps = new Map();
+  const events = new Set(
+    rows
+      .filter((r) => r.kind === 'event_reminder' && r.event_id)
+      .map((r) => r.event_id as string),
+  );
+  for (const eventId of events) {
+    try {
+      const { data, error } = await supabase.rpc('event_warm_up', { target_event: eventId });
+      if (error) {
+        console.error('event_warm_up failed', error);
+        continue;
+      }
+      const warmUp = asEmailWarmUp(data);
+      if (warmUp) warmUps.set(eventId, warmUp);
+    } catch (cause) {
+      console.error('event_warm_up failed', cause);
+    }
+  }
+  return warmUps;
+}

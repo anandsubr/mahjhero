@@ -24,6 +24,10 @@ export type Club = {
    * cost to play, minimum spend, venues, the leaderboard).
    */
   advanced_enabled: boolean;
+  /** Tonight's warm-up puzzle on this group's games (batch 4a). */
+  puzzle_enabled?: boolean;
+  /** The group's theme (batch 4a): its art band on the hub and game screens. */
+  theme_id?: string | null;
 };
 
 export type ClubMember = {
@@ -55,7 +59,7 @@ export type RosterRow = {
 export type RosterError = { row: number; message: string };
 
 const CLUB_COLUMNS =
-  'id, name, slug, rhythm, visibility, timezone, default_game_mode, code, cover_path, cover_color, advanced_enabled';
+  'id, name, slug, rhythm, visibility, timezone, default_game_mode, code, cover_path, cover_color, advanced_enabled, puzzle_enabled, theme_id';
 const INVITE_COLUMNS = 'id, email, display_name, skill_level, declined_at';
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const SKILL_LEVELS: SkillLevel[] = ['beginner', 'intermediate', 'advanced'];

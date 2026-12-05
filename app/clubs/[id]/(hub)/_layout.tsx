@@ -18,8 +18,10 @@ import ClubHubHeader from '../../../../components/hub/ClubHubHeader';
 import { ClubHubContext, type ClubHubValue } from '../../../../components/hub/ClubHubContext';
 import { HUB_SECTIONS, type HubSection } from '../../../../lib/club-hub';
 import { canInvite, fetchClub, fetchMemberCount, fetchMyRoles, type Club, type ClubRole } from '../../../../lib/clubs';
+import { fetchClubTheme } from '../../../../lib/club-theme';
 import { fetchGroupLinkSettings } from '../../../../lib/group-link';
 import { useSession } from '../../../../lib/session';
+import { nightTheme } from '../../../../lib/themes';
 import { colors, type } from '../../../../lib/theme';
 
 /**
@@ -41,6 +43,8 @@ type Loaded = {
    * then shares the group code instead.
    */
   joinToken: string | null;
+  /** The group's theme id (pivot batch 4a); null draws no header band. */
+  themeId: string | null;
 };
 type State = { status: 'loading' } | { status: 'failed' } | ({ status: 'ready' } & Loaded);
 
@@ -72,11 +76,12 @@ export default function ClubHubLayout() {
   const fetchAll = useCallback(async (background: boolean): Promise<void> => {
     if (!id || !userId) return;
     const seq = ++loadSeq.current;
-    const [club, roles, memberCount, link] = await Promise.all([
+    const [club, roles, memberCount, link, themeId] = await Promise.all([
       fetchClub(id),
       fetchMyRoles(userId),
       fetchMemberCount(id),
       fetchGroupLinkSettings(id),
+      fetchClubTheme(id),
     ]);
     if (seq !== loadSeq.current) return;
     if (!club || !roles) {
@@ -85,7 +90,7 @@ export default function ClubHubLayout() {
     }
     const role = roles.find((r) => r.club_id === id)?.role ?? null;
     const joinToken = link?.link_enabled ? link.link_token : null;
-    setState({ status: 'ready', club, role, memberCount, joinToken });
+    setState({ status: 'ready', club, role, memberCount, joinToken, themeId });
   }, [id, userId]);
 
   const load = useCallback(() => fetchAll(false), [fetchAll]);
@@ -179,6 +184,7 @@ export default function ClubHubLayout() {
           club={context.club}
           memberCount={state.status === 'ready' ? state.memberCount : null}
           joinToken={state.status === 'ready' ? state.joinToken : null}
+          theme={state.status === 'ready' && state.themeId ? nightTheme(state.themeId) : null}
           canManage={context.role ? canInvite(context.role) : false}
           active={active}
           onBack={() => router.replace('/home')}

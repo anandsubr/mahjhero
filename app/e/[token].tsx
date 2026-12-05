@@ -10,6 +10,8 @@ import RsvpForm from '../../components/night/RsvpForm';
 import HostPanel from '../../components/night/HostPanel';
 import EventHeader from '../../components/night/EventHeader';
 import RecapCard from '../../components/night/RecapCard';
+import WarmUpCard from '../../components/WarmUpCard';
+import { asWarmUp } from '../../lib/puzzles';
 import {
   askForRegularGame,
   claimMyRsvps,
@@ -215,6 +217,8 @@ export default function EventPageScreen() {
           <Text style={styles.note}>{page.note}</Text>
         </View>
       ) : null}
+
+      {!cancelled ? <WarmUpCard warmUp={asWarmUp(page.warm_up)} /> : null}
 
       {(isGuest || isHost) && page.going_names && page.going_names.length > 0 ? (
         <View style={styles.card}>

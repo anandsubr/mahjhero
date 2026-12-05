@@ -87,7 +87,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const page = data as Record<string, unknown>;
     // A host looking at their own night isn't a visit worth counting.
     if (page.tier !== 'host') await logView(admin, request, token);
-    return json({ page: shapePage(page) }, 200);
+    return json({ page: { ...shapePage(page), warm_up: await warmUp(admin, token) } }, 200);
   }
 
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -181,6 +181,25 @@ async function logView(admin: Admin, request: Request, token: string): Promise<v
     if (error) console.error('mahj-night: log_night_view failed', error);
   } catch (cause) {
     console.error('mahj-night: log_night_view failed', cause);
+  }
+}
+
+/**
+ * The night's warm-up puzzle (night_warm_up, 20261201090000), or null. The
+ * answer is left out until the night starts by the SQL itself. Never breaks
+ * the page: a failed read just means no warm-up.
+ */
+async function warmUp(admin: Admin, token: string): Promise<unknown> {
+  try {
+    const { data, error } = await admin.rpc('night_warm_up', { token });
+    if (error) {
+      console.error('mahj-night: night_warm_up failed', error);
+      return null;
+    }
+    return data ?? null;
+  } catch (cause) {
+    console.error('mahj-night: night_warm_up failed', cause);
+    return null;
   }
 }
 
