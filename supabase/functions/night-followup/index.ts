@@ -6,7 +6,14 @@ type Admin = any;
 import { SmtpSender } from '../_shared/smtp.ts';
 import { renderShell } from '../_shared/email-shell.ts';
 import { assertCleanAddress, renderText, sanitizeSubject } from '../_shared/email-text.ts';
-import { parseDueNights, planNightEmails, secretMatches } from './logic.ts';
+import { eventLink } from '../mahj-night/logic.ts';
+import {
+  buildDateMovedEmail,
+  parseDueDateMoves,
+  parseDueNights,
+  planNightEmails,
+  secretMatches,
+} from './logic.ts';
 
 // Same local-stub reasoning as deliver-notifications/index.ts.
 declare const Deno: {
@@ -39,6 +46,9 @@ function json(body: unknown, status: number): Response {
  * is marked sent. Marked even if one address fails: a second round of
  * thank-yous to everyone else is worse than one missed email (failures are
  * logged).
+ *
+ * Then the date-move emails (see dateMoves below). The two loops are
+ * independent: one failing does not stop the other.
  */
 Deno.serve(async (request: Request): Promise<Response> => {
   let secret: string;
@@ -56,14 +66,6 @@ Deno.serve(async (request: Request): Promise<Response> => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  const { data, error } = await admin.rpc('due_night_followups');
-  if (error) {
-    console.error('night-followup: due_night_followups failed', error);
-    return json({ error: error.message }, 500);
-  }
-  const nights = parseDueNights(data);
-  if (nights.length === 0) return json({ nights: 0, sent: 0, failed: 0 }, 200);
-
   const appUrl = required('PUBLIC_APP_URL');
   const settingsUrl = `${appUrl}/sign-in`;
   const sender = new SmtpSender({
@@ -75,32 +77,112 @@ Deno.serve(async (request: Request): Promise<Response> => {
     from: required('SMTP_FROM'),
   });
 
-  let sent = 0;
-  let failed = 0;
+  // Each loop is wrapped so one's failure cannot stop the other.
+  let summary: Record<string, number> = { nights: 0, sent: 0, failed: 0 };
+  let followupError: string | null = null;
+  let moves = { moves: 0, moves_sent: 0, moves_failed: 0 };
   try {
-    for (const night of nights) {
-      for (const email of planNightEmails(night, appUrl)) {
-        try {
-          await sender.send({
-            to: assertCleanAddress(email.to),
-            subject: sanitizeSubject(email.body.subject),
-            html: renderShell(email.body, email.from, settingsUrl),
-            text: renderText(email.body, email.from, settingsUrl),
-          });
-          sent++;
-        } catch (cause) {
-          failed++;
-          console.error('night-followup: send failed', night.club_id, cause);
-        }
-      }
-      const { error: markError } = await admin.rpc('mark_night_followup_sent', {
-        target_club: night.club_id,
-      });
-      if (markError) console.error('night-followup: mark_night_followup_sent failed', markError);
+    try {
+      summary = await morningAfter(admin, sender, appUrl, settingsUrl);
+    } catch (cause) {
+      console.error('night-followup: morning-after loop failed', cause);
+      followupError = cause instanceof Error ? cause.message : String(cause);
+    }
+    try {
+      moves = await dateMoves(admin, sender, appUrl, settingsUrl);
+    } catch (cause) {
+      console.error('night-followup: date-move loop failed', cause);
     }
   } finally {
     await sender.close?.();
   }
 
-  return json({ nights: nights.length, sent, failed }, 200);
+  if (followupError) return json({ error: followupError, ...moves }, 500);
+  return json({ ...summary, ...moves }, 200);
 });
+
+type Sender = InstanceType<typeof SmtpSender>;
+
+async function morningAfter(
+  admin: Admin,
+  sender: Sender,
+  appUrl: string,
+  settingsUrl: string,
+): Promise<{ nights: number; sent: number; failed: number }> {
+  const { data, error } = await admin.rpc('due_night_followups');
+  if (error) throw new Error(`due_night_followups failed: ${error.message}`);
+  const nights = parseDueNights(data);
+
+  let sent = 0;
+  let failed = 0;
+  for (const night of nights) {
+    for (const email of planNightEmails(night, appUrl)) {
+      try {
+        await sender.send({
+          to: assertCleanAddress(email.to),
+          subject: sanitizeSubject(email.body.subject),
+          html: renderShell(email.body, email.from, settingsUrl),
+          text: renderText(email.body, email.from, settingsUrl),
+        });
+        sent++;
+      } catch (cause) {
+        failed++;
+        console.error('night-followup: send failed', night.club_id, cause);
+      }
+    }
+    const { error: markError } = await admin.rpc('mark_night_followup_sent', {
+      target_club: night.club_id,
+    });
+    if (markError) console.error('night-followup: mark_night_followup_sent failed', markError);
+  }
+  return { nights: nights.length, sent, failed };
+}
+
+/**
+ * "<Title> has moved" to each guest whose date the host moved
+ * (due_date_move_emails, 20261206100000). Sent without claim_rsvp_email_slot:
+ * each move row is its own allowance. Marked after every attempt, sent or
+ * failed: a failure is logged, never retried into a second email.
+ */
+async function dateMoves(
+  admin: Admin,
+  sender: Sender,
+  appUrl: string,
+  settingsUrl: string,
+): Promise<{ moves: number; moves_sent: number; moves_failed: number }> {
+  const { data, error } = await admin.rpc('due_date_move_emails');
+  if (error) throw new Error(`due_date_move_emails failed: ${error.message}`);
+  const due = parseDueDateMoves(data);
+
+  let sent = 0;
+  let failed = 0;
+  for (const move of due) {
+    try {
+      const body = buildDateMovedEmail({
+        name: move.name,
+        title: move.title,
+        hostFirstName: move.host_first_name,
+        startsAt: move.starts_at,
+        timezone: move.timezone,
+        area: move.area,
+        link: eventLink(appUrl, move.token, move.secret),
+      });
+      const from = move.host_first_name ? `${move.host_first_name}'s Mahj Night` : 'a Mahj Night';
+      await sender.send({
+        to: assertCleanAddress(move.email),
+        subject: sanitizeSubject(body.subject),
+        html: renderShell(body, from, settingsUrl),
+        text: renderText(body, from, settingsUrl),
+      });
+      sent++;
+    } catch (cause) {
+      failed++;
+      console.error('night-followup: date-move send failed', move.id, cause);
+    }
+    const { error: markError } = await admin.rpc('mark_date_move_email_sent', {
+      email_id: move.id,
+    });
+    if (markError) console.error('night-followup: mark_date_move_email_sent failed', markError);
+  }
+  return { moves: due.length, moves_sent: sent, moves_failed: failed };
+}

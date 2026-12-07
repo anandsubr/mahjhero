@@ -186,6 +186,24 @@ describe('describeNotification', () => {
     expect(result.href).toBe('/clubs/club-1/events/event-1');
   });
 
+  it('event_date_moved: says the new date, keeps the seat, and links to the game', () => {
+    const result = describeNotification(
+      row({
+        kind: 'event_date_moved',
+        event_title: 'Thursday Mahjong',
+        event_starts_at: '2026-12-14T00:00:00.000Z',
+        payload: {
+          event_id: 'event-1',
+          starts_at: '2026-12-14T00:00:00.000Z',
+          from_starts_at: '2026-12-07T00:00:00.000Z',
+        },
+      }),
+    );
+    expect(result.headline).toBe('Thursday Mahjong has moved');
+    expect(result.detail).toMatch(/^Now Sun 13 Dec, 7:00 pm\. Your seat is still yours\.$/);
+    expect(result.href).toBe('/clubs/club-1/events/event-1');
+  });
+
   it('booking_cancelled_by_member', () => {
     const result = describeNotification(row({ kind: 'booking_cancelled_by_member', actor_name: 'Ben' }));
     expect(result.headline).toBe('A seat opened up');

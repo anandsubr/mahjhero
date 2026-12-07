@@ -1,5 +1,5 @@
 import type { Body } from '../_shared/email-types.ts';
-import { eventLink } from '../mahj-night/logic.ts';
+import { eventLink, formatWhen } from '../mahj-night/logic.ts';
 
 /**
  * The pure half of the night-followup function (pivot batch 3): who gets
@@ -101,6 +101,61 @@ export function planNightEmails(night: DueNight, appUrl: string): Outgoing[] {
     }
   }
   return out;
+}
+
+/** One row of due_date_move_emails() (20261206100000). */
+export type DueDateMove = {
+  id: number;
+  name: string;
+  email: string;
+  secret: string;
+  token: string;
+  title: string;
+  host_first_name: string;
+  starts_at: string;
+  timezone: string;
+  area: string;
+};
+
+/** "<Title> has moved": a guest's yes/maybe still stands on the new date. */
+export function buildDateMovedEmail(f: {
+  name: string;
+  title: string;
+  hostFirstName: string;
+  startsAt: string;
+  timezone: string;
+  area: string;
+  link: string;
+}): Body {
+  const when = formatWhen(f.startsAt, f.timezone);
+  const where = f.area ? ` in ${f.area}` : '';
+  const host = f.hostFirstName ? `${f.hostFirstName}'s ` : '';
+  const first = f.name.trim().split(' ')[0] || 'there';
+  return {
+    subject: `${f.title} has moved to ${when}`,
+    headline: `${f.title} has moved`,
+    paragraphs: [
+      `Hi ${first},`,
+      `${host}${f.title} has a new date: ${when}${where}.`,
+      "Your RSVP still stands. If the new date doesn't work, use your link to change your answer.",
+    ],
+    cta: { label: 'Open your invite', url: f.link },
+    footerNote: 'Keep this email: the link is how you get back to your invite.',
+  };
+}
+
+/** due_date_move_emails() as it comes back: a jsonb array, or nothing. */
+export function parseDueDateMoves(data: unknown): DueDateMove[] {
+  if (!Array.isArray(data)) return [];
+  return data.filter(
+    (m): m is DueDateMove =>
+      !!m && typeof m === 'object' &&
+      (typeof (m as DueDateMove).id === 'number' || typeof (m as DueDateMove).id === 'string') &&
+      typeof (m as DueDateMove).email === 'string' &&
+      typeof (m as DueDateMove).secret === 'string' &&
+      typeof (m as DueDateMove).token === 'string' &&
+      typeof (m as DueDateMove).starts_at === 'string',
+  );
 }
 
 /** due_night_followups() as it comes back: a jsonb array, or nothing. */

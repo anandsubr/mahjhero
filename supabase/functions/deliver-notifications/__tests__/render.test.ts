@@ -33,6 +33,8 @@ function row(overrides: Partial<RenderRow> = {}): RenderRow {
   };
 }
 
+const r0 = () => 'e1e1e1e1-0000-0000-0000-000000000001';
+
 const ALL_KINDS: OutboxKind[] = [
   'booked_by_friend',
   'booking_declined',
@@ -53,6 +55,7 @@ const ALL_KINDS: OutboxKind[] = [
   'night_interest',
   'join_request',
   'host_turn',
+  'event_date_moved',
 ];
 
 describe('renderMessage', () => {
@@ -125,6 +128,7 @@ describe('renderMessage', () => {
     { kind: 'night_interest', field: 'subject', phrase: 'wants a regular game' },
     { kind: 'join_request', field: 'subject', phrase: 'asked to join' },
     { kind: 'host_turn', field: 'subject', phrase: 'Your turn to host' },
+    { kind: 'event_date_moved', field: 'subject', phrase: 'has moved' },
   ];
 
   it.each(DISTINGUISHING_CONTENT)(
@@ -189,6 +193,19 @@ describe('renderMessage', () => {
     const message = renderMessage(r, APP);
     expect(message.subject).toBe('Your turn to host: Tuesday night');
     expect(message.text).toContain('Can you have it at your place?');
+    expect(message.text).toContain(`${APP}/clubs/${r.club_id}/events/${r.event_id}`);
+  });
+
+  it('tells a booked member the game has moved, and links to the game', () => {
+    const r = row({
+      kind: 'event_date_moved',
+      payload: { event_id: r0(), starts_at: '2026-12-14T00:00:00Z', from_starts_at: '2026-12-07T00:00:00Z' },
+      event_starts_at: '2026-12-14T00:00:00Z',
+    });
+    const message = renderMessage(r, APP);
+    expect(message.subject).toBe('Tuesday night has moved');
+    expect(message.text).toContain('Now Sunday, December 13 at 7:00 PM. Your seat is still yours.');
+    expect(message.text).toContain("Can't make the new date? Open the game and tap Can't make it?");
     expect(message.text).toContain(`${APP}/clubs/${r.club_id}/events/${r.event_id}`);
   });
 
