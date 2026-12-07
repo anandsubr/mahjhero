@@ -88,7 +88,7 @@ describe('rsvpError', () => {
     expect(rsvpError('rate_limited')).toEqual({ status: 429, error: 'rate_limited' });
     expect(rsvpError('not_found')).toEqual({ status: 404, error: 'not_found' });
     expect(rsvpError('poll_closed')).toEqual({ status: 409, error: 'poll_closed' });
-    expect(rsvpError('no such option')).toEqual({ status: 400, error: 'invalid_request' });
+    expect(rsvpError('no such option')).toEqual({ status: 409, error: 'poll_changed' });
     expect(rsvpError('boom').status).toBe(500);
   });
 });

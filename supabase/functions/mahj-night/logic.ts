@@ -125,7 +125,7 @@ export function rsvpError(message: string): { status: number; error: string } {
   if (message.includes('full')) return { status: 409, error: 'full' };
   if (message.includes('not_found')) return { status: 404, error: 'not_found' };
   if (message.includes('poll_closed')) return { status: 409, error: 'poll_closed' };
-  if (message.includes('no such option')) return { status: 400, error: 'invalid_request' };
+  if (message.includes('no such option')) return { status: 409, error: 'poll_changed' };
   if (message.includes('invalid_email')) return { status: 400, error: 'invalid_email' };
   if (message.includes('invalid_name')) return { status: 400, error: 'invalid_name' };
   return { status: 500, error: 'failed' };

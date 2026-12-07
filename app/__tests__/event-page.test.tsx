@@ -468,11 +468,31 @@ describe('the date poll', () => {
 
   it('votes as a member when signed in, saving no secret', async () => {
     SESSION.session = { user: { id: 'u1' } };
-    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    // A signed-in group member reads the page with tier 'guest'.
+    fetchEventPage.mockResolvedValue({ page: withPoll({ ...PUBLIC, tier: 'guest' }), error: null });
     voteDatesAsGuest.mockResolvedValue({ secret: null });
     render(<EventPageScreen />);
     await vote('');
     await waitFor(() => expect(voteDatesAsGuest).toHaveBeenCalled());
+    expect(saveVoteSecret).not.toHaveBeenCalled();
+  });
+
+  it('asks a signed-in non-member (tier public) for a name', async () => {
+    SESSION.session = { user: { id: 'u1' } };
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    render(<EventPageScreen />);
+    await screen.findByText('Which dates work for you?');
+    expect(screen.getAllByLabelText('Your name').length).toBeGreaterThan(1);
+  });
+
+  it('reloads on a changed poll and keeps the saved vote secret', async () => {
+    loadVoteSecret.mockResolvedValue('v'.repeat(32));
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValue({ error: "The dates changed. Here's the latest poll." });
+    render(<EventPageScreen />);
+    await vote('');
+    expect(await screen.findByText("The dates changed. Here's the latest poll.")).toBeTruthy();
+    await waitFor(() => expect(fetchEventPage.mock.calls.length).toBeGreaterThan(1));
     expect(saveVoteSecret).not.toHaveBeenCalled();
   });
 

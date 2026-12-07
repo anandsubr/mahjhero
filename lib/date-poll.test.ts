@@ -106,6 +106,7 @@ describe('datePollErrorMessage', () => {
     ['poll_open', "There's already a date poll on this game."],
     ['invalid_options', 'Pick dates in the future that differ from each other and from the current date.'],
     ['poll_closed', 'This poll has closed.'],
+    ['no such option', "The dates changed. Here's the latest poll."],
     ['too_many_moves', "You've moved this game 3 times today. Try again tomorrow."],
     ['something else', GENERIC_ERROR],
   ])('%s', (code, message) => {

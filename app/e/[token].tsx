@@ -12,7 +12,7 @@ import EventHeader from '../../components/night/EventHeader';
 import RecapCard from '../../components/night/RecapCard';
 import WarmUpCard from '../../components/WarmUpCard';
 import DatePollCard from '../../components/game/DatePollCard';
-import { datePollErrorMessage, loadVoteSecret, saveVoteSecret } from '../../lib/date-poll';
+import { datePollErrorMessage, loadVoteSecret, POLL_CHANGED_MESSAGE, saveVoteSecret } from '../../lib/date-poll';
 import { asWarmUp } from '../../lib/puzzles';
 import {
   askForRegularGame,
@@ -143,7 +143,9 @@ export default function EventPageScreen() {
   // The date poll (batch 4b-2): guests vote here; the host chooses on the
   // game screen. Name asked only of someone we can't already name.
   const pollOpen = !!page.date_poll && !cancelled && !page.night_over;
-  const needsVoteName = !voteSecret && !page.my_rsvp && !signedIn;
+  // A signed-in non-member is a guest to the server (tier 'public'), so
+  // they are asked for a name; going-RSVPs have my_rsvp and members tier 'guest'.
+  const needsVoteName = !voteSecret && !page.my_rsvp && page.tier !== 'guest';
   async function onVote(currentWorks: boolean, optionIds: string[]) {
     if (voteBusy) return;
     const name = needsVoteName ? voteName.trim() : (page!.my_rsvp?.name ?? voteName).trim();
@@ -160,7 +162,12 @@ export default function EventPageScreen() {
         await saveVoteSecret(token, '');
         setVoteSecret(null);
       }
-      if (result.error === datePollErrorMessage('poll_closed')) await load(secret);
+      if (
+        result.error === datePollErrorMessage('poll_closed') ||
+        result.error === POLL_CHANGED_MESSAGE
+      ) {
+        await load(secret, voteSecret);
+      }
       return;
     }
     let nextVote = voteSecret;

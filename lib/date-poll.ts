@@ -14,12 +14,16 @@ import { supabase } from './supabase';
 export type DatePollOption = { id: string | null; starts_at: string; count: number; mine: boolean };
 export type DatePoll = { options: DatePollOption[] };
 
+/** Shown when a tick points at a date that was removed since the poll loaded. */
+export const POLL_CHANGED_MESSAGE = "The dates changed. Here's the latest poll.";
+
 const MESSAGES: { contains: string; message: string }[] = [
   { contains: 'poll_open', message: "There's already a date poll on this game." },
   {
     contains: 'invalid_options',
     message: 'Pick dates in the future that differ from each other and from the current date.',
   },
+  { contains: 'no such option', message: POLL_CHANGED_MESSAGE },
   { contains: 'poll_closed', message: 'This poll has closed.' },
   { contains: 'too_many_moves', message: "You've moved this game 3 times today. Try again tomorrow." },
 ];

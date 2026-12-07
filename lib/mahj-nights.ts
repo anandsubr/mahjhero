@@ -4,7 +4,7 @@ import { supabase } from './supabase';
 import { sendClubInviteEmail } from './clubs';
 import type { MyGame } from './my-games';
 import type { WarmUp } from './puzzles';
-import { datePollErrorMessage, type DatePoll } from './date-poll';
+import { datePollErrorMessage, POLL_CHANGED_MESSAGE, type DatePoll } from './date-poll';
 import { GENERIC_ERROR } from './constants';
 
 /**
@@ -278,7 +278,8 @@ export async function voteDatesAsGuest(input: {
 
 function voteErrorMessage(code: string): string {
   if (code === 'poll_closed') return datePollErrorMessage(code);
-  if (code === 'invalid_name' || code === 'invalid_request') return 'Add your name.';
+  if (code === 'poll_changed') return POLL_CHANGED_MESSAGE;
+  if (code === 'invalid_name') return 'Add your name.';
   if (code === 'rate_limited' || code === 'not_found') return rsvpErrorMessage(code);
   return GENERIC_ERROR;
 }

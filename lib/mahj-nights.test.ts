@@ -283,6 +283,11 @@ describe('voteDatesAsGuest', () => {
     expect(await voteDatesAsGuest(input)).toEqual({ error: 'Too many tries. Wait a few minutes and try again.' });
   });
 
+  it('maps poll_changed to the latest-poll sentence, not the name prompt', async () => {
+    invoke.mockResolvedValue({ data: null, error: { context: { json: async () => ({ error: 'poll_changed' }) } } });
+    expect(await voteDatesAsGuest(input)).toEqual({ error: "The dates changed. Here's the latest poll." });
+  });
+
   it('falls back to a generic sentence when the call throws', async () => {
     invoke.mockRejectedValue(new Error('offline'));
     expect('error' in (await voteDatesAsGuest(input))).toBeTruthy();
