@@ -20,11 +20,13 @@ import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
 import HostTurnCard from '../../../../../components/game/HostTurnCard';
 import DatePollCard from '../../../../../components/game/DatePollCard';
+import MixTablesSheet from '../../../../../components/game/MixTablesSheet';
 import OfferDatesSheet from '../../../../../components/game/OfferDatesSheet';
 import StandingSeatRow from '../../../../../components/game/StandingSeatRow';
 import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
 import ThemeBand from '../../../../../components/hub/ThemeBand';
+import type { ReseatPlan, ReseatPlayer, ReseatTable } from '../../../../../lib/reseat';
 import { fetchWarmUp, type WarmUp } from '../../../../../lib/puzzles';
 import { loadCueCardsAutoOpened, markCueCardsAutoOpened, shouldAutoOpen } from '../../../../../lib/cue-cards';
 import { appOrigin } from '../../../../../lib/mahj-nights';
@@ -69,6 +71,7 @@ import { GENERIC_ERROR } from '../../../../../lib/constants';
 import {
   acceptBookingInvite,
   acceptPromotionOffer,
+  applyTablePlan,
   callForAFourth,
   cancelBooking,
   commitBooking,
@@ -293,6 +296,8 @@ export default function EventScreen() {
   const [datePoll, setDatePoll] = useState<DatePoll | null>(null);
   const [offerDatesOpen, setOfferDatesOpen] = useState(false);
   const [offerDatesError, setOfferDatesError] = useState<string | null>(null);
+  const [mixOpen, setMixOpen] = useState(false);
+  const [mixError, setMixError] = useState<string | null>(null);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
   // point too (see the git history around this file, and TableCard's own
@@ -683,6 +688,55 @@ export default function EventScreen() {
       return;
     }
     setOfferDatesOpen(false);
+    await load();
+  }
+
+  // Mix tables: every confirmed booking that has a table is a player, and a
+  // pending invite that holds a seat counts against its table's room.
+  const mixPlayers: ReseatPlayer[] = seating
+    .filter((o) => o.status === 'confirmed' && o.event_table_id !== null)
+    .map((o) => ({
+      bookingId: o.booking_id,
+      groupId: o.group_id,
+      name: o.display_name ?? 'Former member',
+      skill: o.skill_level,
+      tableId: o.event_table_id as string,
+    }));
+  const mixTables: ReseatTable[] = tables.map((t) => ({
+    id: t.id,
+    label: t.label,
+    capacity: t.capacity,
+    held: seating.filter(
+      (o) => o.status === 'invited' && o.invite_holds_seat === true && o.event_table_id === t.id,
+    ).length,
+  }));
+
+  async function onApplyMix(plan: ReseatPlan) {
+    // The server needs every seated booking, so unmoved ones go too (from === to).
+    const fromTable = new Map(mixPlayers.map((p) => [p.bookingId, p.tableId]));
+    const moves = plan.tables.flatMap((table) =>
+      table.bookingIds.map((booking) => ({
+        booking,
+        from: fromTable.get(booking) ?? table.tableId,
+        to: table.tableId,
+      })),
+    );
+    setBusy(true);
+    setMixError(null);
+    const result = await applyTablePlan(event!.id, moves);
+    setBusy(false);
+    if (result.changed) {
+      // Someone moved first: pull the new seating (the open sheet re-suggests
+      // from it) and say so.
+      await load();
+      setMixError("Seating changed while you were looking. Here's a fresh suggestion.");
+      return;
+    }
+    if (result.error) {
+      setMixError(result.error);
+      return;
+    }
+    setMixOpen(false);
     await load();
   }
 
@@ -1543,6 +1597,40 @@ export default function EventScreen() {
           </Text>
         )}
       </View>
+      {isOrganizer &&
+      (event.event_type ?? 'regular') === 'regular' &&
+      !isOpenSeating &&
+      !tablesFailed &&
+      tables.length >= 2 &&
+      mixPlayers.length >= 2 &&
+      event.status !== 'cancelled' &&
+      new Date(event.ends_at) > now ? (
+        <View style={styles.chips}>
+          <Button
+            variant="secondary"
+            big={false}
+            disabled={busy}
+            onPress={() => {
+              setMixError(null);
+              setMixOpen(true);
+            }}
+            accessibilityLabel="Mix tables"
+          >
+            Mix tables
+          </Button>
+        </View>
+      ) : null}
+      {isOrganizer ? (
+        <MixTablesSheet
+          visible={mixOpen}
+          tables={mixTables}
+          players={mixPlayers}
+          onApply={(plan) => void onApplyMix(plan)}
+          onClose={() => setMixOpen(false)}
+          busy={busy}
+          error={mixError}
+        />
+      ) : null}
       {canSeeFullRoster && invitedRows.length > 0 ? (
         <Text style={styles.help}>
           {`${seating.filter((o) => o.status === 'confirmed').length} playing · ${invitedRows.length} invited`}
