@@ -4,6 +4,8 @@ import { supabase } from './supabase';
 import { sendClubInviteEmail } from './clubs';
 import type { MyGame } from './my-games';
 import type { WarmUp } from './puzzles';
+import { datePollErrorMessage, type DatePoll } from './date-poll';
+import { GENERIC_ERROR } from './constants';
 
 /**
  * Mahj Nights (pivot batch 2): a one-off party. Underneath it is a hidden
@@ -78,6 +80,7 @@ export type EventPage = {
   /** First names of guests who asked for a regular game, in the order they asked. */
   wants_more_names?: string[];
   /** The night's warm-up puzzle (batch 4a); the answer only once it starts. */
+  date_poll?: DatePoll | null;
   warm_up?: WarmUp | null;
 };
 
@@ -165,9 +168,11 @@ function createErrorMessage(message: string): string {
 export async function fetchEventPage(
   token: string,
   secret: string | null,
+  voteSecret: string | null = null,
 ): Promise<{ page: EventPage | null; error: 'not_found' | 'failed' | null }> {
   const query = new URLSearchParams({ token });
   if (secret) query.set('r', secret);
+  if (voteSecret) query.set('v', voteSecret);
   const { data, error } = await supabase.functions.invoke(`mahj-night?${query.toString()}`, {
     method: 'GET',
   });
@@ -231,6 +236,50 @@ export function rsvpErrorMessage(code: string): string {
     default:
       return 'Could not save your RSVP. Try again.';
   }
+}
+
+/**
+ * A guest's (or signed-in viewer's) date-poll vote (batch 4b-2). The returned
+ * secret is null when the signed-in viewer voted as a member; otherwise the
+ * caller keeps it (saveVoteSecret) so the vote can be changed later. Stores
+ * nothing itself.
+ */
+export async function voteDatesAsGuest(input: {
+  token: string;
+  currentWorks: boolean;
+  optionIds: string[];
+  name: string;
+  secret: string | null;
+}): Promise<{ secret: string | null } | { error: string }> {
+  try {
+    const { secret, ...rest } = input;
+    const { data, error } = await supabase.functions.invoke('mahj-night', {
+      method: 'POST',
+      body: { action: 'vote_dates', ...rest, ...(secret ? { secret } : {}) },
+    });
+    if (error) {
+      let code = 'failed';
+      try {
+        const res = (error as { context?: Response }).context;
+        if (res && typeof res.json === 'function') code = ((await res.json()) as { error?: string }).error ?? code;
+      } catch {
+        // keep 'failed'
+      }
+      console.error('voteDatesAsGuest failed', code);
+      return { error: voteErrorMessage(code) };
+    }
+    return { secret: (data as { secret?: string | null } | null)?.secret ?? null };
+  } catch (cause) {
+    console.error('voteDatesAsGuest failed', cause);
+    return { error: GENERIC_ERROR };
+  }
+}
+
+function voteErrorMessage(code: string): string {
+  if (code === 'poll_closed') return datePollErrorMessage(code);
+  if (code === 'invalid_name' || code === 'invalid_request') return 'Add your name.';
+  if (code === 'rate_limited' || code === 'not_found') return rsvpErrorMessage(code);
+  return GENERIC_ERROR;
 }
 
 /**

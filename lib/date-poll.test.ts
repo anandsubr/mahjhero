@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('react-native', () => ({ Platform: { OS: 'web' } }));
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: { getItem: vi.fn(), setItem: vi.fn() },
+}));
 const rpc = vi.fn();
 vi.mock('./supabase', () => ({ supabase: { rpc: (...args: unknown[]) => rpc(...args) } }));
 
@@ -8,6 +12,8 @@ import {
   chooseEventDate,
   datePollErrorMessage,
   fetchDatePoll,
+  loadVoteSecret,
+  saveVoteSecret,
   offerEventDates,
   optionDateLabel,
   optionLabel,
@@ -116,5 +122,15 @@ describe('optionLabel', () => {
 
   it('has a date-only form', () => {
     expect(optionDateLabel('2026-12-14T00:00:00Z', 'America/New_York')).toBe('Sun, Dec 13');
+  });
+});
+
+describe('the vote secret', () => {
+  it('is stored under its own key, apart from the RSVP secret', async () => {
+    await saveVoteSecret('tok', 'v'.repeat(32));
+    expect(globalThis.localStorage.getItem('mahj-night-vote:tok')).toBe('v'.repeat(32));
+    expect(globalThis.localStorage.getItem('mahj-night-rsvp:tok')).toBeNull();
+    expect(await loadVoteSecret('tok')).toBe('v'.repeat(32));
+    expect(await loadVoteSecret('other')).toBeNull();
   });
 });

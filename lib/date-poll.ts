@@ -1,3 +1,5 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { GENERIC_ERROR } from './constants';
 import { supabase } from './supabase';
 
@@ -120,5 +122,29 @@ export async function chooseEventDate(
   } catch (cause) {
     console.error('chooseEventDate failed', cause);
     return { error: GENERIC_ERROR };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// This browser's vote secret (a guest's date-poll votes on the night page)
+// ---------------------------------------------------------------------------
+
+const voteKey = (token: string) => `mahj-night-vote:${token}`;
+
+export async function loadVoteSecret(token: string): Promise<string | null> {
+  try {
+    if (Platform.OS === 'web') return globalThis.localStorage?.getItem(voteKey(token)) ?? null;
+    return await AsyncStorage.getItem(voteKey(token));
+  } catch {
+    return null;
+  }
+}
+
+export async function saveVoteSecret(token: string, secret: string): Promise<void> {
+  try {
+    if (Platform.OS === 'web') globalThis.localStorage?.setItem(voteKey(token), secret);
+    else await AsyncStorage.setItem(voteKey(token), secret);
+  } catch {
+    // Not fatal: the guest can vote again by name.
   }
 }

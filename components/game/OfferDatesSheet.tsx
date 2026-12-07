@@ -45,6 +45,7 @@ export default function OfferDatesSheet({
   onSubmit,
   onClose,
   busy,
+  error = null,
 }: {
   visible: boolean;
   timezone: string;
@@ -52,6 +53,8 @@ export default function OfferDatesSheet({
   onSubmit: (options: { date: string; time: string }[]) => void;
   onClose: () => void;
   busy: boolean;
+  /** Why the poll could not start; shown inside the sheet. */
+  error?: string | null;
 }) {
   const [today] = useState(() => dateToDateString(new Date()));
   const initial = () => {
@@ -141,6 +144,12 @@ export default function OfferDatesSheet({
             </Pressable>
           ) : null}
 
+          {error ? (
+            <Text style={styles.error} accessibilityRole="alert" accessibilityLiveRegion="polite">
+              {error}
+            </Text>
+          ) : null}
+
           <Button
             block
             disabled={busy || !complete}
@@ -185,6 +194,7 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: type.heading, fontSize: type.size.h3, color: colors.text },
   helper: { fontFamily: type.bodyRegular, fontSize: type.size.helper, lineHeight: 22, color: colors.textMuted },
+  error: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
   rowBlock: { gap: space[1] },
   link: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
   linkText: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.accent[700] },

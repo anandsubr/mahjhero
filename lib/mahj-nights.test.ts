@@ -33,6 +33,7 @@ import {
   setsWarning,
   tableLine,
   submitRsvp,
+  voteDatesAsGuest,
 } from './mahj-nights';
 
 beforeEach(() => vi.clearAllMocks());
@@ -94,6 +95,14 @@ describe('the edge function calls', () => {
     invoke.mockResolvedValue({ data: { page: { title: 'x' } }, error: null });
     await fetchEventPage('tok', 'sec');
     expect(invoke).toHaveBeenCalledWith('mahj-night?token=tok&r=sec', { method: 'GET' });
+  });
+
+  it('adds the vote secret as v only when one is given', async () => {
+    invoke.mockResolvedValue({ data: { page: { title: 'x' } }, error: null });
+    await fetchEventPage('tok', 'sec', 'vsec');
+    expect(invoke).toHaveBeenLastCalledWith('mahj-night?token=tok&r=sec&v=vsec', { method: 'GET' });
+    await fetchEventPage('tok', null, null);
+    expect(invoke).toHaveBeenLastCalledWith('mahj-night?token=tok', { method: 'GET' });
   });
 
   it('reads a 404 as not found', async () => {
@@ -243,5 +252,39 @@ describe('wantsMoreLine', () => {
     expect(wantsMoreLine(['Gus'])).toBe('Gus wants a regular game');
     expect(wantsMoreLine(['Gus', 'Yara'])).toBe('Gus and Yara want a regular game');
     expect(wantsMoreLine(['Gus', 'Yara', 'Ana'])).toBe('Gus, Yara and Ana want a regular game');
+  });
+});
+
+describe('voteDatesAsGuest', () => {
+  const input = { token: 'tok', currentWorks: true, optionIds: ['o1'], name: 'Ada', secret: null };
+
+  it('posts the vote_dates body and returns the secret, storing nothing', async () => {
+    invoke.mockResolvedValue({ data: { secret: 'v'.repeat(32) }, error: null });
+    expect(await voteDatesAsGuest(input)).toEqual({ secret: 'v'.repeat(32) });
+    expect(invoke).toHaveBeenCalledWith('mahj-night', {
+      method: 'POST',
+      body: { action: 'vote_dates', token: 'tok', currentWorks: true, optionIds: ['o1'], name: 'Ada' },
+    });
+  });
+
+  it('sends the saved secret, and passes a null secret through', async () => {
+    invoke.mockResolvedValue({ data: { secret: null }, error: null });
+    expect(await voteDatesAsGuest({ ...input, secret: 'abc' })).toEqual({ secret: null });
+    expect(invoke).toHaveBeenCalledWith('mahj-night', {
+      method: 'POST',
+      body: expect.objectContaining({ secret: 'abc' }),
+    });
+  });
+
+  it('maps poll_closed and rate_limited to sentences', async () => {
+    invoke.mockResolvedValue({ data: null, error: { context: { json: async () => ({ error: 'poll_closed' }) } } });
+    expect(await voteDatesAsGuest(input)).toEqual({ error: 'This poll has closed.' });
+    invoke.mockResolvedValue({ data: null, error: { context: { json: async () => ({ error: 'rate_limited' }) } } });
+    expect(await voteDatesAsGuest(input)).toEqual({ error: 'Too many tries. Wait a few minutes and try again.' });
+  });
+
+  it('falls back to a generic sentence when the call throws', async () => {
+    invoke.mockRejectedValue(new Error('offline'));
+    expect('error' in (await voteDatesAsGuest(input))).toBeTruthy();
   });
 });

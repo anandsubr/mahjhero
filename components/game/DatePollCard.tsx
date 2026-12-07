@@ -47,10 +47,17 @@ export default function DatePollCard({
   const [picked, setPicked] = useState<Set<string>>(() => mineOf(poll));
   const [confirming, setConfirming] = useState<DatePollOption | null>(null);
 
-  // A refreshed poll (after a save) is the new starting point.
+  // A refreshed poll is the new starting point only when its options change
+  // (a save, a new vote); a reload with the same content keeps unsaved
+  // toggles. Counts are left out on purpose: other people voting must not
+  // wipe mine.
+  const optionsKey = poll.options
+    .map((option) => `${keyOf(option)}|${option.mine ? 1 : 0}|${option.starts_at}`)
+    .join(',');
   useEffect(() => {
     setPicked(mineOf(poll));
-  }, [poll]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [optionsKey]);
 
   const saved = mineOf(poll);
   const changed = picked.size !== saved.size || [...picked].some((key) => !saved.has(key));
@@ -106,7 +113,7 @@ export default function DatePollCard({
                 disabled={busy}
                 accessibilityRole="checkbox"
                 aria-checked={on}
-                accessibilityLabel={dateLabel}
+                accessibilityLabel={optionLabel(option.starts_at, timezone)}
                 style={styles.row}
               >
                 {body}

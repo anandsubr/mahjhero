@@ -115,6 +115,7 @@ import {
 } from '../../../../../lib/host-rotation';
 import {
   chooseEventDate,
+  datePollErrorMessage,
   fetchDatePoll,
   offerEventDates,
   voteEventDates,
@@ -291,6 +292,7 @@ export default function EventScreen() {
   // The game's open date poll (batch 4b-2); null when none or unreadable.
   const [datePoll, setDatePoll] = useState<DatePoll | null>(null);
   const [offerDatesOpen, setOfferDatesOpen] = useState(false);
+  const [offerDatesError, setOfferDatesError] = useState<string | null>(null);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
   // point too (see the git history around this file, and TableCard's own
@@ -617,6 +619,8 @@ export default function EventScreen() {
     setBusy(false);
     if (result.error) {
       setError(result.error);
+      // A vote or choice on a poll that has since closed: drop the stale card.
+      if (result.error === datePollErrorMessage('poll_closed')) await load();
       return;
     }
     await load();
@@ -670,11 +674,12 @@ export default function EventScreen() {
   async function onOfferDates(options: { date: string; time: string }[]) {
     setBusy(true);
     setError(null);
+    setOfferDatesError(null);
     const result = await offerEventDates(event!.id, options);
     setBusy(false);
     if (result.error) {
-      setOfferDatesOpen(false);
-      setError(result.error);
+      // Keep the sheet open; the error shows inside it.
+      setOfferDatesError(result.error);
       return;
     }
     setOfferDatesOpen(false);
@@ -1406,7 +1411,10 @@ export default function EventScreen() {
             variant="ghost"
             big={false}
             disabled={busy}
-            onPress={() => setOfferDatesOpen(true)}
+            onPress={() => {
+              setOfferDatesError(null);
+              setOfferDatesOpen(true);
+            }}
             accessibilityLabel="Offer other dates"
           >
             Offer other dates
@@ -1435,6 +1443,7 @@ export default function EventScreen() {
           onSubmit={(options) => void onOfferDates(options)}
           onClose={() => setOfferDatesOpen(false)}
           busy={busy}
+          error={offerDatesError}
         />
       ) : null}
 

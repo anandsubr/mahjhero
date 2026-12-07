@@ -79,4 +79,14 @@ describe('OfferDatesSheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Never mind' }));
     expect(onClose).toHaveBeenCalled();
   });
+
+  it('shows an error inside the sheet', () => {
+    setup({ error: 'Pick dates in the future.' });
+    expect(screen.getByText('Pick dates in the future.')).toBeTruthy();
+  });
+
+  it('shows no error line by default', () => {
+    setup();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

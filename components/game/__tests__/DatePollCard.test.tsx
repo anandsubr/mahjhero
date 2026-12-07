@@ -43,16 +43,47 @@ describe('DatePollCard', () => {
 
   it('starts from my votes, and Save is off until something changes', () => {
     setup();
-    expect(screen.getByRole('checkbox', { name: 'Sat, Dec 12' }).getAttribute('aria-checked')).toBe('true');
-    expect(screen.getByRole('checkbox', { name: 'Sun, Dec 13' }).getAttribute('aria-checked')).toBe('false');
+    expect(screen.getByRole('checkbox', { name: 'Sat, Dec 12 · 7:00 pm' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }).getAttribute('aria-checked')).toBe('false');
     const save = screen.getByRole('button', { name: 'Save my dates' });
     expect(save.getAttribute('aria-disabled')).toBe('true');
   });
 
+  it('keeps unsaved toggles when the poll reloads with the same content', () => {
+    const onSave = vi.fn();
+    const props = { timezone: 'America/New_York', mode: 'voter' as const, onSave, busy: false };
+    const { rerender } = render(<DatePollCard poll={POLL} {...props} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }));
+    rerender(<DatePollCard poll={{ options: POLL.options.map((option) => ({ ...option })) }} {...props} />);
+    expect(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }).getAttribute('aria-checked')).toBe('true');
+  });
+
+  it('starts over when the votes in the poll change', () => {
+    const props = { timezone: 'America/New_York', mode: 'voter' as const, onSave: vi.fn(), busy: false };
+    const { rerender } = render(<DatePollCard poll={POLL} {...props} />);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }));
+    const saved = { options: POLL.options.map((o) => (o.id === 'o1' ? { ...o, mine: true } : o)) };
+    rerender(<DatePollCard poll={saved} {...props} />);
+    expect(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }).getAttribute('aria-checked')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Save my dates' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('names each checkbox by date and time', () => {
+    const sameDay: DatePoll = {
+      options: [
+        { id: null, starts_at: '2026-12-13T00:00:00Z', count: 0, mine: false },
+        { id: 'o1', starts_at: '2026-12-13T02:00:00Z', count: 0, mine: false },
+      ],
+    };
+    setup({ poll: sameDay });
+    expect(screen.getByRole('checkbox', { name: 'Sat, Dec 12 · 7:00 pm' })).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Sat, Dec 12 · 9:00 pm' })).toBeTruthy();
+  });
+
   it('saves currentWorks and the picked option ids', () => {
     const { onSave } = setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sat, Dec 12' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sat, Dec 12 · 7:00 pm' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }));
     fireEvent.click(screen.getByRole('button', { name: 'Save my dates' }));
     expect(onSave).toHaveBeenCalledWith(false, ['o1', 'o2']);
   });
@@ -60,7 +91,7 @@ describe('DatePollCard', () => {
   it('asks a guest for a name first', () => {
     const onNameChange = vi.fn();
     setup({ needsName: true, name: '', onNameChange });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Sun, Dec 13 · 7:00 pm' }));
     expect(screen.getByRole('button', { name: 'Save my dates' }).getAttribute('aria-disabled')).toBe('true');
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Ada' } });
     expect(onNameChange).toHaveBeenCalledWith('Ada');
