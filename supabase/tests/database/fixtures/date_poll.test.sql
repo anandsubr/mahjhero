@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(67);
+select plan(79);
 
 /*
  * Date poll on a game (20261206100000_date_poll.sql). Alice organizes the
@@ -327,6 +327,14 @@ insert into public.event_date_options (event_id, starts_at) values
 insert into public.event_date_votes (event_id, option_id, voter_profile_id)
   select event_id, id, 'bbbbbbbb-0000-0000-0000-00000000d102'
     from public.event_date_options where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111';
+-- Current-date ticks (option_id null), one member and one guest, on the keep
+-- and the move game: they must not outlive the poll.
+insert into public.event_date_votes (event_id, option_id, voter_profile_id) values
+  ('e0e0e0e0-0000-0000-0000-00000000d111', null, 'cccccccc-0000-0000-0000-00000000d103'),
+  ('e0e0e0e0-0000-0000-0000-00000000d112', null, 'cccccccc-0000-0000-0000-00000000d103');
+insert into public.event_date_votes (event_id, option_id, voter_secret, voter_name) values
+  ('e0e0e0e0-0000-0000-0000-00000000d111', null, 'guest-secret-keep-0000000001', 'Gus Keep'),
+  ('e0e0e0e0-0000-0000-0000-00000000d112', null, 'guest-secret-move-0000000001', 'Gus Move');
 
 -- Bookings on M: Alice (the caller) and Bob confirmed, Carol waitlisted,
 -- Dan invited, Eve cancelled.
@@ -445,6 +453,9 @@ select is((select ends_at - starts_at from public.events where id = 'e0e0e0e0-00
 select is((select count(*)::int from public.event_date_options
             where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'), 0,
   'move_changes_start_keeps_duration: the poll is closed');
+select is((select count(*)::int from public.event_date_votes
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'), 0,
+  'move_closes_poll: member and guest current-date ticks are gone too');
 select is(
   (select jsonb_build_array(from_starts_at, to_starts_at)
      from public.event_date_moves where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'),
@@ -575,6 +586,121 @@ select is(
     where e->>'name' = 'Gigi Going'),
   0, 'mark_date_move_email_sent: a sent email leaves the queue');
 reset role;
+
+-- =====================================================================
+-- Final review fixes
+-- =====================================================================
+insert into public.events (id, club_id, venue_id, title, starts_at, ends_at, created_by, event_type, public_area, game_mode) values
+  ('e0e0e0e0-0000-0000-0000-00000000d116', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Expired poll game',
+   ((current_date + 25) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 25) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', '', 'open_play'),
+  ('e0e0e0e0-0000-0000-0000-00000000d117', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Invite-only game',
+   ((current_date + 26) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 26) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', '', 'invite_only');
+
+-- offer_after_expiry: an option earlier than now hides the card; the host
+-- can still offer new dates, and the stale options and ticks are cleared.
+insert into public.event_date_options (event_id, starts_at) values
+  ('e0e0e0e0-0000-0000-0000-00000000d116', now() - interval '1 hour');
+insert into public.event_date_votes (event_id, option_id, voter_profile_id)
+  select event_id, id, 'bbbbbbbb-0000-0000-0000-00000000d102'
+    from public.event_date_options where event_id = 'e0e0e0e0-0000-0000-0000-00000000d116';
+insert into public.event_date_votes (event_id, option_id, voter_profile_id) values
+  ('e0e0e0e0-0000-0000-0000-00000000d116', null, 'bbbbbbbb-0000-0000-0000-00000000d102');
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select lives_ok(
+  format($$select public.offer_event_dates('e0e0e0e0-0000-0000-0000-00000000d116',
+    jsonb_build_array(jsonb_build_object('date', %L, 'time', '19:00')))$$,
+    (current_date + 30)::text),
+  'offer_after_expiry: a new offer works once the old poll has expired');
+reset role;
+select is((select count(*)::int from public.event_date_options
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d116'
+              and starts_at > now()), 1,
+  'offer_after_expiry: exactly the new option remains');
+select is((select count(*)::int from public.event_date_options
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d116')
+        + (select count(*)::int from public.event_date_votes
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d116'), 1,
+  'offer_after_expiry: the stale options and ticks are cleared');
+
+-- poll_respects_game_visibility: an invite-only game's poll is only for the
+-- host and people with a booking.
+insert into public.event_date_options (event_id, starts_at) values
+  ('e0e0e0e0-0000-0000-0000-00000000d117', ((current_date + 28) + time '19:00') at time zone 'America/New_York');
+insert into public.booking_groups (id, event_id, club_id, created_by, status) values
+  ('9909aaaa-0000-0000-0000-00000000d117', 'e0e0e0e0-0000-0000-0000-00000000d117',
+   'c1c1c1c1-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102', 'confirmed');
+insert into public.bookings (group_id, event_id, club_id, profile_id, booked_by, status) values
+  ('9909aaaa-0000-0000-0000-00000000d117', 'e0e0e0e0-0000-0000-0000-00000000d117',
+   'c1c1c1c1-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102',
+   'bbbbbbbb-0000-0000-0000-00000000d102', 'confirmed');
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "cccccccc-0000-0000-0000-00000000d103", "role": "authenticated"}';
+select is(public.event_date_poll('e0e0e0e0-0000-0000-0000-00000000d117'), null::jsonb,
+  'poll_respects_game_visibility: a member without a booking reads null');
+select throws_ok(
+  $$select public.vote_event_dates('e0e0e0e0-0000-0000-0000-00000000d117', true, array[]::uuid[])$$,
+  '42501', null, 'poll_respects_game_visibility: and cannot vote');
+set local request.jwt.claims = '{"sub": "bbbbbbbb-0000-0000-0000-00000000d102", "role": "authenticated"}';
+select isnt(public.event_date_poll('e0e0e0e0-0000-0000-0000-00000000d117'), null::jsonb,
+  'poll_respects_game_visibility: a booked member reads the poll');
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select isnt(public.event_date_poll('e0e0e0e0-0000-0000-0000-00000000d117'), null::jsonb,
+  'poll_respects_game_visibility: the host reads the poll');
+reset role;
+
+-- drain_rechecks_state: a queued email is dropped (marked sent) when the
+-- game was cancelled or has started, or the RSVP is no longer going/maybe.
+insert into public.events (id, club_id, venue_id, title, starts_at, ends_at, created_by, event_type, public_area, status) values
+  ('e0e0e0e0-0000-0000-0000-00000000d118', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Drain live',
+   now() + interval '30 days', now() + interval '30 days 3 hours',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'mahj_night', 'Queens', 'published'),
+  ('e0e0e0e0-0000-0000-0000-00000000d119', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Drain cancelled',
+   now() + interval '31 days', now() + interval '31 days 3 hours',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'mahj_night', 'Queens', 'cancelled'),
+  ('e0e0e0e0-0000-0000-0000-00000000d120', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Drain started',
+   now() - interval '1 hour', now() + interval '2 hours',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'mahj_night', 'Queens', 'published');
+insert into public.event_rsvps (id, event_id, name, email, status) values
+  ('99990000-0000-0000-0000-00000000d111', 'e0e0e0e0-0000-0000-0000-00000000d118', 'Rob Live', 'rob@example.com', 'going'),
+  ('99990000-0000-0000-0000-00000000d112', 'e0e0e0e0-0000-0000-0000-00000000d118', 'Ned Notgoing', 'ned@example.com', 'no'),
+  ('99990000-0000-0000-0000-00000000d113', 'e0e0e0e0-0000-0000-0000-00000000d119', 'Cal Cancelled', 'cal@example.com', 'going'),
+  ('99990000-0000-0000-0000-00000000d114', 'e0e0e0e0-0000-0000-0000-00000000d120', 'Sam Started', 'sam@example.com', 'going');
+insert into public.event_date_moves (event_id, from_starts_at, to_starts_at)
+  select id, starts_at, starts_at from public.events
+   where id in ('e0e0e0e0-0000-0000-0000-00000000d118', 'e0e0e0e0-0000-0000-0000-00000000d119',
+                'e0e0e0e0-0000-0000-0000-00000000d120');
+insert into public.date_move_emails (rsvp_id, move_id)
+  select r.id, (select m.id from public.event_date_moves m where m.event_id = r.event_id)
+    from public.event_rsvps r
+   where r.name in ('Rob Live', 'Ned Notgoing', 'Cal Cancelled', 'Sam Started');
+set local role service_role;
+select set_config('dp.drain', public.due_date_move_emails()::text, true);
+reset role;
+select is((select count(*)::int from jsonb_array_elements(current_setting('dp.drain')::jsonb) e
+            where e->>'name' = 'Rob Live'), 1,
+  'drain_rechecks_state: a live going RSVP is still due');
+select is((select count(*)::int from jsonb_array_elements(current_setting('dp.drain')::jsonb) e
+            where e->>'name' in ('Ned Notgoing', 'Cal Cancelled', 'Sam Started')), 0,
+  'drain_rechecks_state: not-going, cancelled and started are not due');
+select is((select count(*)::int from public.date_move_emails d
+            join public.event_rsvps r on r.id = d.rsvp_id
+            where r.name in ('Ned Notgoing', 'Cal Cancelled', 'Sam Started')
+              and d.sent_at is not null), 3,
+  'drain_rechecks_state: the dropped ones are marked sent');
+select is((select count(*)::int from public.date_move_emails d
+            join public.event_rsvps r on r.id = d.rsvp_id
+            where r.name = 'Rob Live' and d.sent_at is null), 1,
+  'drain_rechecks_state: the live one stays unsent');
 
 select * from finish();
 rollback;

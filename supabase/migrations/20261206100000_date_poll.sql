@@ -154,6 +154,28 @@ revoke execute on function public.date_poll_json(uuid, uuid, text)
 -- 4. The member-facing RPCs
 -- ---------------------------------------------------------------------------
 
+-- date_poll_can_see: internal. Whether the caller may see the game at all:
+-- the same visibility test as events_select_member (and event_seating),
+-- re-asked because the definer RPCs below bypass RLS. Callers have already
+-- checked that the caller is a member of the game's group.
+create function public.date_poll_can_see(target_event uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce((
+    select (e.status <> 'draft' or public.is_club_organizer(e.club_id))
+       and (e.game_mode = 'open_play'
+            or public.is_club_organizer(e.club_id)
+            or public.event_has_my_active_booking(e.id))
+      from public.events e where e.id = target_event), false);
+$$;
+
+revoke execute on function public.date_poll_can_see(uuid)
+  from public, anon, authenticated;
+
 -- offer_event_dates: the host offers 1-3 other dates for a game.
 -- options is [{"date": "YYYY-MM-DD", "time": "HH:MM"}, ...] in club time.
 create function public.offer_event_dates(target_event uuid, options jsonb)
@@ -181,9 +203,13 @@ begin
   if ev.starts_at <= now() then
     raise exception 'this game has already started';
   end if;
-  if exists (select 1 from public.event_date_options o where o.event_id = ev.id) then
+  if public.date_poll_open(ev.id) then
     raise exception 'poll_open';
   end if;
+  -- An expired poll (an option has passed) leaves its options and ticks
+  -- behind; a new offer starts from a clean slate.
+  delete from public.event_date_votes where event_id = ev.id;
+  delete from public.event_date_options where event_id = ev.id;
 
   if options is null or jsonb_typeof(options) <> 'array'
      or jsonb_array_length(options) not between 1 and 3 then
@@ -232,7 +258,8 @@ begin
   if ev.id is null then
     raise exception 'no such event' using errcode = 'P0002';
   end if;
-  if me is null or not public.is_club_member(ev.club_id) then
+  if me is null or not public.is_club_member(ev.club_id)
+     or not public.date_poll_can_see(ev.id) then
     raise exception 'not a member of this group' using errcode = '42501';
   end if;
   if not public.date_poll_open(ev.id) then
@@ -272,7 +299,8 @@ declare
   club uuid;
 begin
   select club_id into club from public.events where id = target_event;
-  if club is null or auth.uid() is null or not public.is_club_member(club) then
+  if club is null or auth.uid() is null or not public.is_club_member(club)
+     or not public.date_poll_can_see(target_event) then
     return null;
   end if;
   return public.date_poll_json(target_event, auth.uid(), null);
@@ -341,6 +369,7 @@ begin
   perform public.assert_club_organizer(ev.club_id);
 
   if target_option is null then
+    delete from public.event_date_votes where event_id = ev.id;
     delete from public.event_date_options where event_id = ev.id;
     return;
   end if;
@@ -368,6 +397,7 @@ begin
   values (ev.id, auth.uid(), ev.starts_at, opt.starts_at)
   returning id into move_id;
 
+  delete from public.event_date_votes where event_id = ev.id;
   delete from public.event_date_options where event_id = ev.id;
 
   insert into public.notification_outbox
@@ -397,12 +427,22 @@ $$;
 -- due_date_move_emails: the unsent guest emails, for the mahj-night function.
 create function public.due_date_move_emails()
 returns jsonb
-language sql
-stable
+language plpgsql
+volatile
 security definer
 set search_path = public
 as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
+begin
+  -- Drop what is no longer true: the game was cancelled or has started, or
+  -- the guest is no longer going or maybe. Marked sent, so the 15-minute
+  -- drain does not read them again.
+  update public.date_move_emails d set sent_at = now()
+    from public.event_rsvps r join public.events e on e.id = r.event_id
+   where d.rsvp_id = r.id and d.sent_at is null
+     and (e.status = 'cancelled' or e.starts_at <= now()
+          or r.status not in ('going', 'maybe'));
+
+  return (select coalesce(jsonb_agg(jsonb_build_object(
     'id', d.id,
     'name', r.name,
     'email', r.email,
@@ -421,7 +461,8 @@ as $$
     join public.event_rsvps r on r.id = d.rsvp_id
     join public.events e on e.id = r.event_id
     join public.clubs c on c.id = e.club_id
-   where d.sent_at is null;
+   where d.sent_at is null);
+end;
 $$;
 
 create function public.mark_date_move_email_sent(email_id bigint)

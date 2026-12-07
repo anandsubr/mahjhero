@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(20);
+select plan(21);
 
 /*
  * apply_table_plan (20261206110000_apply_table_plan.sql). Alice hosts a
@@ -155,6 +155,12 @@ select set_config('pl.dupe', (
   select (current_setting('pl.swap')::jsonb
      || jsonb_build_array(current_setting('pl.swap')::jsonb->0))::text), true);
 
+-- Same, but p1 listed twice, the second time in upper case.
+select set_config('pl.dupecase', (
+  select (current_setting('pl.swap')::jsonb
+     || jsonb_build_array(jsonb_set(current_setting('pl.swap')::jsonb->0, '{booking}',
+          to_jsonb(upper(current_setting('pl.swap')::jsonb->0->>'booking')))))::text), true);
+
 -- One-booking plans for the games that must be refused outright.
 select set_config('pl.n' || ev, jsonb_build_array(jsonb_build_object(
     'booking', pg_temp.bk(ev, 1),
@@ -211,6 +217,9 @@ select throws_ok(
 select throws_ok(
   $$select public.apply_table_plan('e0e0e0e0-0000-0000-0000-0000000fa001', current_setting('pl.dupe')::jsonb)$$,
   '22023', 'invalid plan', 'invalid_plan: a booking listed twice');
+select throws_ok(
+  $$select public.apply_table_plan('e0e0e0e0-0000-0000-0000-0000000fa001', current_setting('pl.dupecase')::jsonb)$$,
+  '22023', 'invalid plan', 'invalid_plan: a booking listed twice in different case');
 
 reset role;
 select is(

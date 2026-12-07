@@ -69,7 +69,7 @@ begin
       end if;
     end loop;
   end loop;
-  if (select count(distinct (value ->> 'booking'))
+  if (select count(distinct (value ->> 'booking')::uuid)
         from jsonb_array_elements(moves))
      <> jsonb_array_length(moves) then
     raise exception 'invalid plan' using errcode = '22023';
