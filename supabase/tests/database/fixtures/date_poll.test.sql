@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(28);
+select plan(67);
 
 /*
  * Date poll on a game (20261206100000_date_poll.sql). Alice organizes the
@@ -40,6 +40,11 @@ insert into public.events (id, club_id, venue_id, title, starts_at, ends_at, cre
    'aaaaaaaa-0000-0000-0000-00000000d101'),
   ('e0e0e0e0-0000-0000-0000-00000000d103', 'c1c1c1c1-0000-0000-0000-00000000d101',
    '11111111-0000-0000-0000-00000000d101', 'Started game', now() - interval '1 hour', now() + interval '2 hours',
+   'aaaaaaaa-0000-0000-0000-00000000d101'),
+  ('e0e0e0e0-0000-0000-0000-00000000d104', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Optionless game',
+   ((current_date + 9) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 9) + time '22:00') at time zone 'America/New_York',
    'aaaaaaaa-0000-0000-0000-00000000d101');
 update public.events set status = 'cancelled'
  where id = 'e0e0e0e0-0000-0000-0000-00000000d102';
@@ -244,6 +249,331 @@ select throws_ok(
 select throws_ok(
   $$select public.date_poll_open('e0e0e0e0-0000-0000-0000-00000000d101')$$,
   '42501', null, 'date_poll_open is not callable by clients');
+reset role;
+
+-- =====================================================================
+-- Task 1 review fixes: the horizon, date_poll_open directly, the voter key
+-- =====================================================================
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select throws_ok(
+  $$select public.offer_event_dates('e0e0e0e0-0000-0000-0000-00000000d104',
+    jsonb_build_array(jsonb_build_object('date', 'infinity', 'time', '19:00')))$$,
+  'P0001', 'invalid_options', 'offer_validates_options: an infinite date');
+select throws_ok(
+  format($$select public.offer_event_dates('e0e0e0e0-0000-0000-0000-00000000d104',
+    jsonb_build_array(jsonb_build_object('date', %L, 'time', '19:00')))$$,
+    (current_date + 800)::text),
+  'P0001', 'invalid_options', 'offer_validates_options: beyond the horizon');
+reset role;
+select is(public.date_poll_open('e0e0e0e0-0000-0000-0000-00000000d102'), false,
+  'date_poll_open: false for a cancelled game that has an option');
+select is(public.date_poll_open('e0e0e0e0-0000-0000-0000-00000000d104'), false,
+  'date_poll_open: false for a game with no options');
+select lives_ok(
+  $$insert into public.event_date_votes (event_id, option_id, voter_profile_id) values
+      ('e0e0e0e0-0000-0000-0000-00000000d101', current_setting('dp.o1')::uuid,
+       'bbbbbbbb-0000-0000-0000-00000000d102');
+    insert into public.event_date_votes (event_id, option_id, voter_secret, voter_name) values
+      ('e0e0e0e0-0000-0000-0000-00000000d101', current_setting('dp.o1')::uuid,
+       'bbbbbbbb-0000-0000-0000-00000000d102', 'Imposter')$$,
+  'a guest secret can never collide with a member id');
+
+-- ---------------------------------------------------------------------
+-- Choosing a date (Task 2). Fixtures: keep K, move M (with bookings),
+-- fourth-move F, past P, a series occurrence, a Mahj Night N.
+-- ---------------------------------------------------------------------
+insert into auth.users (id, email) values
+  ('dddddddd-0000-0000-0000-00000000d106', 'poll-dan@example.com'),
+  ('ffffffff-0000-0000-0000-00000000d107', 'poll-eve@example.com');
+insert into public.club_members (club_id, profile_id, role) values
+  ('c1c1c1c1-0000-0000-0000-00000000d101', 'dddddddd-0000-0000-0000-00000000d106', 'member'),
+  ('c1c1c1c1-0000-0000-0000-00000000d101', 'ffffffff-0000-0000-0000-00000000d107', 'member');
+update public.profiles set display_name = 'Alice Poll'
+ where id = 'aaaaaaaa-0000-0000-0000-00000000d101';
+
+insert into public.events (id, club_id, venue_id, title, starts_at, ends_at, created_by, event_type, public_area) values
+  ('e0e0e0e0-0000-0000-0000-00000000d111', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Keep game',
+   ((current_date + 12) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 12) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', ''),
+  ('e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Move game',
+   ((current_date + 13) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 13) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', ''),
+  ('e0e0e0e0-0000-0000-0000-00000000d113', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Busy game',
+   ((current_date + 16) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 16) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', ''),
+  ('e0e0e0e0-0000-0000-0000-00000000d114', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Stale game',
+   ((current_date + 17) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 17) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'regular', ''),
+  ('e0e0e0e0-0000-0000-0000-00000000d115', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   '11111111-0000-0000-0000-00000000d101', 'Poll night',
+   ((current_date + 18) + time '19:00') at time zone 'America/New_York',
+   ((current_date + 18) + time '22:00') at time zone 'America/New_York',
+   'aaaaaaaa-0000-0000-0000-00000000d101', 'mahj_night', 'Brooklyn');
+
+insert into public.event_date_options (event_id, starts_at) values
+  ('e0e0e0e0-0000-0000-0000-00000000d111', ((current_date + 14) + time '19:00') at time zone 'America/New_York'),
+  ('e0e0e0e0-0000-0000-0000-00000000d112', ((current_date + 15) + time '20:00') at time zone 'America/New_York'),
+  ('e0e0e0e0-0000-0000-0000-00000000d113', ((current_date + 19) + time '19:00') at time zone 'America/New_York'),
+  ('e0e0e0e0-0000-0000-0000-00000000d114', now() - interval '1 hour');
+insert into public.event_date_votes (event_id, option_id, voter_profile_id)
+  select event_id, id, 'bbbbbbbb-0000-0000-0000-00000000d102'
+    from public.event_date_options where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111';
+
+-- Bookings on M: Alice (the caller) and Bob confirmed, Carol waitlisted,
+-- Dan invited, Eve cancelled.
+insert into public.booking_groups (id, event_id, club_id, created_by, status, waitlisted_at) values
+  ('9909aaaa-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'aaaaaaaa-0000-0000-0000-00000000d101', 'confirmed', null),
+  ('9909aaaa-0000-0000-0000-00000000d102', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'cccccccc-0000-0000-0000-00000000d103', 'waitlisted', now());
+insert into public.bookings (group_id, event_id, club_id, profile_id, booked_by, status, cancelled_at) values
+  ('9909aaaa-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'aaaaaaaa-0000-0000-0000-00000000d101', 'aaaaaaaa-0000-0000-0000-00000000d101', 'confirmed', null),
+  ('9909aaaa-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102', 'aaaaaaaa-0000-0000-0000-00000000d101', 'confirmed', null),
+  ('9909aaaa-0000-0000-0000-00000000d102', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'cccccccc-0000-0000-0000-00000000d103', 'cccccccc-0000-0000-0000-00000000d103', 'waitlisted', null),
+  ('9909aaaa-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'ffffffff-0000-0000-0000-00000000d107', 'aaaaaaaa-0000-0000-0000-00000000d101', 'cancelled', now());
+
+insert into public.bookings (group_id, event_id, club_id, profile_id, booked_by, status, invite_holds_seat) values
+  ('9909aaaa-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d112', 'c1c1c1c1-0000-0000-0000-00000000d101', 'dddddddd-0000-0000-0000-00000000d106', 'aaaaaaaa-0000-0000-0000-00000000d101', 'invited', false);
+
+-- Three moves already today on F.
+insert into public.event_date_moves (event_id, from_starts_at, to_starts_at)
+  select 'e0e0e0e0-0000-0000-0000-00000000d113', now() + interval '16 days', now() + interval '17 days'
+    from generate_series(1, 3);
+
+-- A weekly series occurrence with Bob booked and holding a standing seat.
+insert into public.event_series (
+  id, club_id, title, venue_id, frequency, weekday, start_time,
+  duration_minutes, table_count, seating_mode, capacity, game_mode,
+  starts_on, ends_on, created_by
+) values
+  ('55555555-0000-0000-0000-00000000d101', 'c1c1c1c1-0000-0000-0000-00000000d101',
+   'Weekly poll game', '11111111-0000-0000-0000-00000000d101',
+   'weekly', extract(dow from current_date + 3)::smallint, '19:00', 180,
+   1, 'assigned_tables', null, 'open_play',
+   current_date + 3, null, 'aaaaaaaa-0000-0000-0000-00000000d101');
+select public.materialize_one_series('55555555-0000-0000-0000-00000000d101');
+select set_config('dp.occ', (select id::text from public.events
+  where series_id = '55555555-0000-0000-0000-00000000d101'
+  order by starts_at limit 1), true);
+select set_config('dp.occ_start', (select starts_at::text from public.events
+  where id = current_setting('dp.occ')::uuid), true);
+insert into public.standing_seats (series_id, profile_id) values
+  ('55555555-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102');
+insert into public.booking_groups (id, event_id, club_id, created_by) values
+  ('9909aaaa-0000-0000-0000-00000000d103', current_setting('dp.occ')::uuid,
+   'c1c1c1c1-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102');
+insert into public.bookings (group_id, event_id, club_id, profile_id, booked_by, status) values
+  ('9909aaaa-0000-0000-0000-00000000d103', current_setting('dp.occ')::uuid,
+   'c1c1c1c1-0000-0000-0000-00000000d101', 'bbbbbbbb-0000-0000-0000-00000000d102',
+   'bbbbbbbb-0000-0000-0000-00000000d102', 'confirmed');
+insert into public.event_date_options (event_id, starts_at) values
+  (current_setting('dp.occ')::uuid,
+   (((current_setting('dp.occ_start')::timestamptz at time zone 'America/New_York')::date + 1)
+    + time '18:00') at time zone 'America/New_York');
+
+select set_config('dp.opt_' || right(event_id::text, 3), id::text, true)
+  from public.event_date_options where event_id::text like 'e0e0e0e0-0000-0000-0000-00000000d11%';
+select set_config('dp.opt_occ', (select id::text from public.event_date_options
+  where event_id = current_setting('dp.occ')::uuid), true);
+
+-- RSVPs on the Mahj Night.
+insert into public.event_rsvps (id, event_id, name, email, status) values
+  ('99990000-0000-0000-0000-00000000d101', 'e0e0e0e0-0000-0000-0000-00000000d115', 'Gigi Going', 'gigi@example.com', 'going'),
+  ('99990000-0000-0000-0000-00000000d102', 'e0e0e0e0-0000-0000-0000-00000000d115', 'Hana Maybe', 'hana@example.com', 'maybe'),
+  ('99990000-0000-0000-0000-00000000d103', 'e0e0e0e0-0000-0000-0000-00000000d115', 'Ivy No', 'ivy@example.com', 'no');
+insert into public.event_date_options (event_id, starts_at) values
+  ('e0e0e0e0-0000-0000-0000-00000000d115', ((current_date + 20) + time '19:00') at time zone 'America/New_York');
+select set_config('dp.opt_115', (select id::text from public.event_date_options
+  where event_id = 'e0e0e0e0-0000-0000-0000-00000000d115'), true);
+
+-- choose_requires_organizer
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "bbbbbbbb-0000-0000-0000-00000000d102", "role": "authenticated"}';
+select throws_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d101', current_setting('dp.o1')::uuid)$$,
+  '42501', null, 'choose_requires_organizer: a member cannot move the game');
+select throws_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d111', null)$$,
+  '42501', null, 'choose_requires_organizer: a member cannot keep the date either');
+
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select throws_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d101',
+      '0b0b0b0b-0000-0000-0000-00000000d199')$$,
+  'P0001', 'no such option', 'choose: an option of another game is refused');
+
+-- keep_closes_poll_without_moving
+select lives_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d111', null)$$,
+  'keep_closes_poll_without_moving: keep');
+reset role;
+select is((select count(*)::int from public.event_date_options
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111'), 0,
+  'keep_closes_poll_without_moving: the options are gone');
+select is((select count(*)::int from public.event_date_votes
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111'), 0,
+  'keep_closes_poll_without_moving: the votes are gone');
+select is((select starts_at from public.events where id = 'e0e0e0e0-0000-0000-0000-00000000d111'),
+  ((current_date + 12) + time '19:00') at time zone 'America/New_York',
+  'keep_closes_poll_without_moving: the game did not move');
+select is((select count(*)::int from public.event_date_moves
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111')
+        + (select count(*)::int from public.notification_outbox
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d111' and kind = 'event_date_moved'),
+  0, 'keep_closes_poll_without_moving: no move, no alerts');
+
+-- move_changes_start_keeps_duration
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select lives_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d112',
+      current_setting('dp.opt_112')::uuid)$$,
+  'move_changes_start_keeps_duration: move');
+reset role;
+select is((select starts_at from public.events where id = 'e0e0e0e0-0000-0000-0000-00000000d112'),
+  ((current_date + 15) + time '20:00') at time zone 'America/New_York',
+  'move_changes_start_keeps_duration: the game starts at the option');
+select is((select ends_at - starts_at from public.events where id = 'e0e0e0e0-0000-0000-0000-00000000d112'),
+  interval '3 hours', 'move_changes_start_keeps_duration: still three hours');
+select is((select count(*)::int from public.event_date_options
+            where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'), 0,
+  'move_changes_start_keeps_duration: the poll is closed');
+select is(
+  (select jsonb_build_array(from_starts_at, to_starts_at)
+     from public.event_date_moves where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'),
+  jsonb_build_array(((current_date + 13) + time '19:00') at time zone 'America/New_York',
+                    ((current_date + 15) + time '20:00') at time zone 'America/New_York'),
+  'move_changes_start_keeps_duration: the move is recorded');
+
+-- move_alerts_booked_members_not_caller
+select is(
+  (select array_agg(recipient_id::text order by recipient_id::text)
+     from public.notification_outbox
+    where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112' and kind = 'event_date_moved'),
+  array['bbbbbbbb-0000-0000-0000-00000000d102', 'cccccccc-0000-0000-0000-00000000d103',
+        'dddddddd-0000-0000-0000-00000000d106'],
+  'move_alerts_booked_members_not_caller: confirmed, waitlisted, invited; not the cancelled, not the host');
+select is(
+  (select payload from public.notification_outbox
+    where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112' and kind = 'event_date_moved'
+      and recipient_id = 'bbbbbbbb-0000-0000-0000-00000000d102'),
+  jsonb_build_object('event_id', 'e0e0e0e0-0000-0000-0000-00000000d112',
+    'starts_at', ((current_date + 15) + time '20:00') at time zone 'America/New_York',
+    'from_starts_at', ((current_date + 13) + time '19:00') at time zone 'America/New_York'),
+  'move_alerts_booked_members_not_caller: the payload');
+select is(
+  (select dedupe_key from public.notification_outbox
+    where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112' and kind = 'event_date_moved'
+      and recipient_id = 'bbbbbbbb-0000-0000-0000-00000000d102'),
+  'event_date_moved:e0e0e0e0-0000-0000-0000-00000000d112:'
+    || (select id::text from public.event_date_moves where event_id = 'e0e0e0e0-0000-0000-0000-00000000d112')
+    || ':bbbbbbbb-0000-0000-0000-00000000d102',
+  'move_alerts_booked_members_not_caller: the dedupe key');
+select is((select count(*)::int from public.date_move_emails e
+            join public.event_rsvps r on r.id = e.rsvp_id
+           where r.event_id = 'e0e0e0e0-0000-0000-0000-00000000d112'), 0,
+  'a regular game queues no guest emails');
+
+-- move_series_occurrence_records_override_and_keeps_bookings
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select lives_ok(
+  $$select public.choose_event_date(current_setting('dp.occ')::uuid,
+      current_setting('dp.opt_occ')::uuid)$$,
+  'move_series_occurrence: move');
+reset role;
+select is((select overrides from public.events where id = current_setting('dp.occ')::uuid),
+  array['starts_at'], 'move_series_occurrence_records_override_and_keeps_bookings: starts_at override');
+select is((select status::text from public.bookings
+            where event_id = current_setting('dp.occ')::uuid
+              and profile_id = 'bbbbbbbb-0000-0000-0000-00000000d102'),
+  'confirmed', 'move_series_occurrence_records_override_and_keeps_bookings: booking kept');
+select is((select count(*)::int from public.standing_seats
+            where series_id = '55555555-0000-0000-0000-00000000d101'), 1,
+  'move_series_occurrence_records_override_and_keeps_bookings: standing seat kept');
+
+-- fourth_move_in_a_day_refused / cannot_move_to_past_option
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select throws_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d113',
+      current_setting('dp.opt_113')::uuid)$$,
+  'P0001', 'too_many_moves', 'fourth_move_in_a_day_refused');
+select throws_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d114',
+      current_setting('dp.opt_114')::uuid)$$,
+  'P0001', 'poll_closed', 'cannot_move_to_past_option');
+
+-- move_queues_emails_for_going_and_maybe_only; second_move_replaces_unsent_email
+select lives_ok(
+  $$select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d115',
+      current_setting('dp.opt_115')::uuid)$$,
+  'move_queues_emails: move the Mahj Night');
+reset role;
+select is(
+  (select array_agg(r.name order by r.name)
+     from public.date_move_emails e join public.event_rsvps r on r.id = e.rsvp_id
+    where r.event_id = 'e0e0e0e0-0000-0000-0000-00000000d115'),
+  array['Gigi Going', 'Hana Maybe'],
+  'move_queues_emails_for_going_and_maybe_only');
+insert into public.event_date_options (event_id, starts_at) values
+  ('e0e0e0e0-0000-0000-0000-00000000d115', ((current_date + 21) + time '19:00') at time zone 'America/New_York');
+select set_config('dp.opt_115', (select id::text from public.event_date_options
+  where event_id = 'e0e0e0e0-0000-0000-0000-00000000d115'), true);
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select public.choose_event_date('e0e0e0e0-0000-0000-0000-00000000d115',
+  current_setting('dp.opt_115')::uuid);
+reset role;
+select is(
+  (select count(*)::int from public.date_move_emails e join public.event_rsvps r on r.id = e.rsvp_id
+    where r.event_id = 'e0e0e0e0-0000-0000-0000-00000000d115'),
+  2, 'second_move_replaces_unsent_email: still one row per RSVP');
+select is(
+  (select count(distinct e.move_id)::int from public.date_move_emails e join public.event_rsvps r on r.id = e.rsvp_id
+    where r.event_id = 'e0e0e0e0-0000-0000-0000-00000000d115'),
+  1, 'second_move_replaces_unsent_email: all for the latest move');
+
+-- email_drain_is_service_role_only
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "aaaaaaaa-0000-0000-0000-00000000d101", "role": "authenticated"}';
+select throws_ok($$select public.due_date_move_emails()$$, '42501', null,
+  'email_drain_is_service_role_only: authenticated cannot read the queue');
+select throws_ok($$select public.mark_date_move_email_sent(1)$$, '42501', null,
+  'email_drain_is_service_role_only: authenticated cannot mark sent');
+reset role;
+set local role anon;
+select throws_ok($$select public.due_date_move_emails()$$, '42501', null,
+  'email_drain_is_service_role_only: anon cannot read the queue');
+reset role;
+set local role service_role;
+select set_config('dp.due', (select e::text from jsonb_array_elements(public.due_date_move_emails()) e
+  where e->>'name' = 'Gigi Going'), true);
+select is(
+  (current_setting('dp.due')::jsonb) - 'id' - 'secret' - 'token',
+  jsonb_build_object('name', 'Gigi Going', 'email', 'gigi@example.com',
+    'title', 'Poll night', 'host_first_name', 'Alice',
+    'starts_at', ((current_date + 21) + time '19:00') at time zone 'America/New_York',
+    'timezone', 'America/New_York', 'area', 'Brooklyn'),
+  'due_date_move_emails: the row carries what the email needs');
+select is(current_setting('dp.due')::jsonb->>'secret',
+  (select rsvp_secret from public.event_rsvps where id = '99990000-0000-0000-0000-00000000d101'),
+  'due_date_move_emails: the RSVP secret');
+select is(current_setting('dp.due')::jsonb->>'token',
+  (select link_token from public.clubs where id = 'c1c1c1c1-0000-0000-0000-00000000d101'),
+  'due_date_move_emails: the link token');
+select public.mark_date_move_email_sent((current_setting('dp.due')::jsonb->>'id')::bigint);
+select is(
+  (select count(*)::int from jsonb_array_elements(public.due_date_move_emails()) e
+    where e->>'name' = 'Gigi Going'),
+  0, 'mark_date_move_email_sent: a sent email leaves the queue');
 reset role;
 
 select * from finish();
