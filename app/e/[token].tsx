@@ -11,6 +11,8 @@ import HostPanel from '../../components/night/HostPanel';
 import EventHeader from '../../components/night/EventHeader';
 import RecapCard from '../../components/night/RecapCard';
 import WarmUpCard from '../../components/WarmUpCard';
+import DatePollCard from '../../components/game/DatePollCard';
+import { datePollErrorMessage, loadVoteSecret, POLL_CHANGED_MESSAGE, saveVoteSecret } from '../../lib/date-poll';
 import { asWarmUp } from '../../lib/puzzles';
 import {
   askForRegularGame,
@@ -25,6 +27,7 @@ import {
   oneMoreLine,
   tableLine,
   saveRsvpSecret,
+  voteDatesAsGuest,
   type EventPage,
 } from '../../lib/mahj-nights';
 import { nightTheme } from '../../lib/themes';
@@ -49,10 +52,15 @@ export default function EventPageScreen() {
   const [secret, setSecret] = useState<string | null>(null);
   const [page, setPage] = useState<EventPage | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'not_found' | 'failed'>('loading');
+  // A guest's date-poll vote secret, kept apart from the RSVP secret.
+  const [voteSecret, setVoteSecret] = useState<string | null>(null);
+  const [voteName, setVoteName] = useState('');
+  const [voteBusy, setVoteBusy] = useState(false);
+  const [voteError, setVoteError] = useState<string | null>(null);
 
   const load = useCallback(
-    async (useSecret: string | null) => {
-      const { page: next, error } = await fetchEventPage(token, useSecret);
+    async (useSecret: string | null, useVote: string | null = voteSecret) => {
+      const { page: next, error } = await fetchEventPage(token, useSecret, useVote);
       if (error) {
         setState(error);
         return;
@@ -60,7 +68,7 @@ export default function EventPageScreen() {
       setPage(next);
       setState('ready');
     },
-    [token],
+    [token, voteSecret],
   );
 
   useEffect(() => {
@@ -70,10 +78,12 @@ export default function EventPageScreen() {
       let s = typeof params.r === 'string' && params.r.length >= 20 ? params.r : null;
       if (s) await saveRsvpSecret(token, s);
       else s = await loadRsvpSecret(token);
+      const v = await loadVoteSecret(token);
       if (session) await claimMyRsvps();
       if (cancelled) return;
       setSecret(s);
-      await load(s);
+      setVoteSecret(v);
+      await load(s, v);
     })();
     return () => {
       cancelled = true;
@@ -129,6 +139,45 @@ export default function EventPageScreen() {
   const signedIn = !!session;
   const openGame = () =>
     page.club_id && page.event_id && router.push(`/clubs/${page.club_id}/events/${page.event_id}`);
+
+  // The date poll (batch 4b-2): guests vote here; the host chooses on the
+  // game screen. Name asked only of someone we can't already name.
+  const pollOpen = !!page.date_poll && !cancelled && !page.night_over;
+  // A signed-in non-member is a guest to the server (tier 'public'), so
+  // they are asked for a name; going-RSVPs have my_rsvp and members tier 'guest'.
+  const needsVoteName = !voteSecret && !page.my_rsvp && page.tier !== 'guest';
+  async function onVote(currentWorks: boolean, optionIds: string[]) {
+    if (voteBusy) return;
+    const name = needsVoteName ? voteName.trim() : (page!.my_rsvp?.name ?? voteName).trim();
+    if (needsVoteName && !name) return;
+    setVoteBusy(true);
+    setVoteError(null);
+    const result = await voteDatesAsGuest({ token, currentWorks, optionIds, name, secret: voteSecret });
+    setVoteBusy(false);
+    if ('error' in result) {
+      setVoteError(result.error);
+      // A saved secret the server no longer knows (e.g. everything was
+      // unticked earlier) counts as a new voter: forget it and ask for a name.
+      if (result.error === 'Add your name.' && voteSecret) {
+        await saveVoteSecret(token, '');
+        setVoteSecret(null);
+      }
+      if (
+        result.error === datePollErrorMessage('poll_closed') ||
+        result.error === POLL_CHANGED_MESSAGE
+      ) {
+        await load(secret, voteSecret);
+      }
+      return;
+    }
+    let nextVote = voteSecret;
+    if (result.secret) {
+      await saveVoteSecret(token, result.secret);
+      setVoteSecret(result.secret);
+      nextVote = result.secret;
+    }
+    await load(secret, nextVote);
+  }
 
   return (
     <Screen scroll header={header} contentStyle={styles.body_}>
@@ -211,6 +260,12 @@ export default function EventPageScreen() {
         />
       ) : null}
 
+      {isHost && pollOpen ? (
+        <View style={styles.card} testID="date-poll-note">
+          <Text style={styles.body}>Your date poll is open. Choose a date from the game screen.</Text>
+        </View>
+      ) : null}
+
       {(isGuest || isHost) && page.note ? (
         <View style={styles.card}>
           <Text style={styles.cardLabel}>{`From ${page.host_first_name || 'the host'}`}</Text>
@@ -226,6 +281,26 @@ export default function EventPageScreen() {
           <Text style={styles.note}>
             {[page.host_first_name, ...page.going_names].filter(Boolean).join(', ')}
           </Text>
+        </View>
+      ) : null}
+
+      {!isHost && pollOpen && page.date_poll ? (
+        <View style={styles.pollWrap} testID="date-poll">
+          <DatePollCard
+            poll={page.date_poll}
+            timezone={page.timezone}
+            mode="voter"
+            onSave={onVote}
+            needsName={needsVoteName}
+            name={voteName}
+            onNameChange={setVoteName}
+            busy={voteBusy}
+          />
+          {voteError ? (
+            <Text style={styles.error} accessibilityLiveRegion="polite">
+              {voteError}
+            </Text>
+          ) : null}
         </View>
       ) : null}
 
@@ -436,4 +511,5 @@ const styles = StyleSheet.create({
   error: { fontFamily: type.bodySemiBold, fontSize: 16, lineHeight: 22, color: colors.accent[700] },
   note: { fontFamily: type.bodyRegular, fontSize: 16, lineHeight: 22, color: colors.text },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  pollWrap: { gap: 10 },
 });

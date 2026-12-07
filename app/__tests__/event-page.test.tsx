@@ -25,6 +25,14 @@ const loadRsvpSecret = vi.fn();
 const setRsvpTable = vi.fn(async () => true);
 const askForRegularGame = vi.fn();
 const convertNightToGroup = vi.fn();
+const voteDatesAsGuest = vi.fn();
+const loadVoteSecret = vi.fn();
+const saveVoteSecret = vi.fn();
+vi.mock('../../lib/date-poll', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/date-poll')>()),
+  loadVoteSecret: (...a: unknown[]) => loadVoteSecret(...a),
+  saveVoteSecret: (...a: unknown[]) => saveVoteSecret(...a),
+}));
 vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../lib/mahj-nights')>()),
   fetchEventPage: (...a: unknown[]) => fetchEventPage(...a),
@@ -35,6 +43,7 @@ vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
   setRsvpTable: (...a: unknown[]) => setRsvpTable(...(a as [])),
   askForRegularGame: (...a: unknown[]) => askForRegularGame(...a),
   convertNightToGroup: (...a: unknown[]) => convertNightToGroup(...a),
+  voteDatesAsGuest: (...a: unknown[]) => voteDatesAsGuest(...a),
 }));
 
 const PUBLIC: EventPage = {
@@ -95,6 +104,7 @@ beforeEach(() => {
   delete params.created;
   SESSION.session = null;
   loadRsvpSecret.mockResolvedValue(null);
+  loadVoteSecret.mockResolvedValue(null);
   fetchEventPage.mockResolvedValue({ page: PUBLIC, error: null });
 });
 
@@ -119,7 +129,7 @@ describe('the event page', () => {
     render(<EventPageScreen />);
     await screen.findByText('Friday Mahj');
     expect(saveRsvpSecret).toHaveBeenCalledWith(params.token, 's'.repeat(32));
-    expect(fetchEventPage).toHaveBeenCalledWith(params.token, 's'.repeat(32));
+    expect(fetchEventPage).toHaveBeenCalledWith(params.token, 's'.repeat(32), null);
   });
 
   it('sends an RSVP and reloads with the new secret', async () => {
@@ -139,7 +149,7 @@ describe('the event page', () => {
       }),
     );
     await waitFor(() => expect(saveRsvpSecret).toHaveBeenCalledWith(params.token, 'n'.repeat(32)));
-    expect(fetchEventPage).toHaveBeenLastCalledWith(params.token, 'n'.repeat(32));
+    expect(fetchEventPage).toHaveBeenLastCalledWith(params.token, 'n'.repeat(32), null);
   });
 
   it('says so when that email already RSVP\'d', async () => {
@@ -364,5 +374,168 @@ describe('the event page', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Open the group' }));
       expect(replace).toHaveBeenCalledWith('/clubs/c1');
     });
+  });
+});
+
+describe('the date poll', () => {
+  // 2026-12-12 7pm and 2026-12-13 7pm in New York.
+  const POLL = {
+    options: [
+      { id: null, starts_at: '2026-12-13T00:00:00Z', count: 2, mine: false },
+      { id: 'o1', starts_at: '2026-12-14T00:00:00Z', count: 1, mine: false },
+    ],
+  };
+  const withPoll = (page: EventPage): EventPage => ({ ...page, date_poll: POLL });
+
+  it('shows nothing without a poll', async () => {
+    render(<EventPageScreen />);
+    await screen.findByText('Friday Mahj');
+    expect(screen.queryByText('Which dates work for you?')).toBeNull();
+  });
+
+  it('shows a public viewer the poll above the RSVP form, asking for a name', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    render(<EventPageScreen />);
+    const title = await screen.findByText('Which dates work for you?');
+    const form = screen.getByTestId('rsvp-form');
+    expect(title.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getAllByLabelText('Your name').length).toBeGreaterThan(1);
+  });
+
+  async function vote(name = 'Ada') {
+    const boxes = await screen.findAllByRole('checkbox', { name: /pm$/ });
+    fireEvent.click(boxes[0]);
+    const nameField = screen.queryAllByLabelText('Your name')[0] as HTMLInputElement | undefined;
+    if (nameField && name) fireEvent.change(nameField, { target: { value: name } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my dates' }));
+  }
+
+  it('posts a guest vote, keeps the secret and reloads with it', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValue({ secret: 'v'.repeat(32) });
+    render(<EventPageScreen />);
+    await vote('Ada');
+    await waitFor(() =>
+      expect(voteDatesAsGuest).toHaveBeenCalledWith({
+        token: params.token, currentWorks: true, optionIds: [], name: 'Ada', secret: null,
+      }),
+    );
+    await waitFor(() => expect(saveVoteSecret).toHaveBeenCalledWith(params.token, 'v'.repeat(32)));
+    await waitFor(() =>
+      expect(fetchEventPage).toHaveBeenLastCalledWith(params.token, null, 'v'.repeat(32)),
+    );
+  });
+
+  it('sends the saved vote secret on load and asks for no name', async () => {
+    loadVoteSecret.mockResolvedValue('v'.repeat(32));
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    render(<EventPageScreen />);
+    await screen.findByText('Which dates work for you?');
+    expect(fetchEventPage).toHaveBeenCalledWith(params.token, null, 'v'.repeat(32));
+    // Only the RSVP form's name field remains.
+    expect(screen.getAllByLabelText('Your name')).toHaveLength(1);
+  });
+
+  it('forgets a stale vote secret on invalid_name and asks for a name, keeping the ticks', async () => {
+    loadVoteSecret.mockResolvedValue('v'.repeat(32));
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValueOnce({ error: 'Add your name.' });
+    voteDatesAsGuest.mockResolvedValueOnce({ secret: 'w'.repeat(32) });
+    render(<EventPageScreen />);
+    await vote('');
+    await waitFor(() => expect(saveVoteSecret).toHaveBeenCalledWith(params.token, ''));
+    // Now the card asks for a name (poll card + RSVP form), and the tick stays.
+    await waitFor(() => expect(screen.getAllByLabelText('Your name')).toHaveLength(2));
+    expect(screen.getAllByRole('checkbox', { name: /pm$/ })[0].getAttribute('aria-checked')).toBe('true');
+    fireEvent.change(screen.getAllByLabelText('Your name')[0], { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my dates' }));
+    await waitFor(() =>
+      expect(voteDatesAsGuest).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'Ada', secret: null }),
+      ),
+    );
+  });
+
+  it('uses the RSVP name for a guest and asks for none', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(GUEST), error: null });
+    voteDatesAsGuest.mockResolvedValue({ secret: 'v'.repeat(32) });
+    render(<EventPageScreen />);
+    await vote('');
+    await waitFor(() =>
+      expect(voteDatesAsGuest).toHaveBeenCalledWith(expect.objectContaining({ name: 'Ana Lopez' })),
+    );
+  });
+
+  it('votes as a member when signed in, saving no secret', async () => {
+    SESSION.session = { user: { id: 'u1' } };
+    // A signed-in group member reads the page with tier 'guest'.
+    fetchEventPage.mockResolvedValue({ page: withPoll({ ...PUBLIC, tier: 'guest' }), error: null });
+    voteDatesAsGuest.mockResolvedValue({ secret: null });
+    render(<EventPageScreen />);
+    await vote('');
+    await waitFor(() => expect(voteDatesAsGuest).toHaveBeenCalled());
+    expect(saveVoteSecret).not.toHaveBeenCalled();
+  });
+
+  it('asks a signed-in non-member (tier public) for a name', async () => {
+    SESSION.session = { user: { id: 'u1' } };
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    render(<EventPageScreen />);
+    await screen.findByText('Which dates work for you?');
+    expect(screen.getAllByLabelText('Your name').length).toBeGreaterThan(1);
+  });
+
+  it('reloads on a changed poll and keeps the saved vote secret', async () => {
+    loadVoteSecret.mockResolvedValue('v'.repeat(32));
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValue({ error: "The dates changed. Here's the latest poll." });
+    render(<EventPageScreen />);
+    await vote('');
+    expect(await screen.findByText("The dates changed. Here's the latest poll.")).toBeTruthy();
+    await waitFor(() => expect(fetchEventPage.mock.calls.length).toBeGreaterThan(1));
+    expect(saveVoteSecret).not.toHaveBeenCalled();
+  });
+
+  it('does not call the function without a name', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    render(<EventPageScreen />);
+    await vote('');
+    expect(voteDatesAsGuest).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Save my dates' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says so when the poll has closed, and reloads', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValue({ error: 'This poll has closed.' });
+    render(<EventPageScreen />);
+    await vote('Ada');
+    expect(await screen.findByText('This poll has closed.')).toBeTruthy();
+    await waitFor(() => expect(fetchEventPage.mock.calls.length).toBeGreaterThan(1));
+  });
+
+  it('shows another error and keeps the card', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValue({ error: 'Too many tries. Wait a few minutes and try again.' });
+    render(<EventPageScreen />);
+    await vote('Ada');
+    expect(await screen.findByText('Too many tries. Wait a few minutes and try again.')).toBeTruthy();
+    expect(screen.getByText('Which dates work for you?')).toBeTruthy();
+  });
+
+  it('gives the host a note and the game link instead of a card', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll(HOST), error: null });
+    render(<EventPageScreen />);
+    expect(
+      await screen.findByText('Your date poll is open. Choose a date from the game screen.'),
+    ).toBeTruthy();
+    expect(screen.queryByText('Which dates work for you?')).toBeNull();
+    expect(screen.queryByRole('checkbox')).toBeNull();
+  });
+
+  it('shows no poll on a cancelled night', async () => {
+    fetchEventPage.mockResolvedValue({ page: withPoll({ ...PUBLIC, status: 'cancelled' }), error: null });
+    render(<EventPageScreen />);
+    await screen.findByText('This night was cancelled.');
+    expect(screen.queryByText('Which dates work for you?')).toBeNull();
   });
 });

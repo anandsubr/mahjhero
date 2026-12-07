@@ -256,6 +256,36 @@ const BOOKING_REFUSALS: { contains: string; message: string; codes: string[] }[]
     codes: ['23514'],
   },
   {
+    contains: 'seating_changed',
+    message: 'Seating changed while you were looking.',
+    codes: ['40001'],
+  },
+  {
+    contains: 'invalid plan',
+    message: 'That seating plan no longer fits this game.',
+    codes: ['22023'],
+  },
+  {
+    contains: 'no such game',
+    message: 'That game could not be found.',
+    codes: ['42501'],
+  },
+  {
+    contains: 'not a group game',
+    message: 'Tables can only be mixed in a group game.',
+    codes: ['42501'],
+  },
+  {
+    contains: 'this game was cancelled',
+    message: 'This game was cancelled.',
+    codes: ['23514'],
+  },
+  {
+    contains: 'this game has no tables',
+    message: 'This game has no tables to mix.',
+    codes: ['23514'],
+  },
+  {
     contains: 'no such table',
     message: 'That table is no longer part of this game.',
     codes: ['23514', '42501', 'P0002'],
@@ -767,6 +797,35 @@ export async function placeBooking(
   } catch (cause) {
     console.error('placeBooking failed', cause);
     return { error: GENERIC_ERROR };
+  }
+}
+
+/**
+ * Seats a whole table plan at once (apply_table_plan). `moves` must cover every
+ * confirmed booking that has a table, unmoved ones with from === to.
+ * `changed` is true when the server found the seating had moved on since the
+ * suggestion was made, so the screen can refetch and re-suggest.
+ */
+export async function applyTablePlan(
+  eventId: string,
+  moves: { booking: string; from: string; to: string }[],
+): Promise<{ error: string | null; changed: boolean }> {
+  try {
+    const { error } = await supabase.rpc('apply_table_plan', {
+      target_event: eventId,
+      moves,
+    });
+    if (error) {
+      console.error('applyTablePlan failed', error);
+      return {
+        error: bookingErrorMessage(error),
+        changed: (error.message ?? '').includes('seating_changed'),
+      };
+    }
+    return { error: null, changed: false };
+  } catch (cause) {
+    console.error('applyTablePlan failed', cause);
+    return { error: GENERIC_ERROR, changed: false };
   }
 }
 

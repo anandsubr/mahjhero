@@ -24,7 +24,8 @@ export type OutboxKind =
   | 'booking_cancelled_by_member'
   | 'night_interest'
   | 'join_request'
-  | 'host_turn';
+  | 'host_turn'
+  | 'event_date_moved';
 
 /** One row of fetch_my_notifications() -- the RPC's own returns table (...)
  *  shape, column for column. */
@@ -285,6 +286,19 @@ export function describeNotification(
       return {
         headline: 'Your turn to host',
         detail: `Your turn to host ${title}${on}. Can you have it at your place?`,
+        href: href(row),
+      };
+    }
+
+    case 'event_date_moved': {
+      // Written by choose_event_date (20261206100000): the host moved the
+      // game. The payload carries the new date.
+      const title = row.event_title ?? 'The game';
+      const startsAt = payloadText(row, 'starts_at') || row.event_starts_at;
+      const now = startsAt ? `Now ${formatEventWhen(startsAt, row.club_timezone)}. ` : '';
+      return {
+        headline: `${title} has moved`,
+        detail: `${now}Your booking stands.`,
         href: href(row),
       };
     }

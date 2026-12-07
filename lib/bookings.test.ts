@@ -8,6 +8,7 @@ vi.mock('./supabase', () => ({ supabase: { rpc: (...args: unknown[]) => rpc(...a
 
 import {
   acceptBookingInvite,
+  applyTablePlan,
   bookingErrorMessage,
   callForAFourth,
   cancelBooking,
@@ -301,6 +302,36 @@ describe('cancelBooking', () => {
   });
 });
 
+describe('applyTablePlan', () => {
+  const moves = [{ booking: 'b1', from: 't1', to: 't2' }];
+
+  it('sends the game and the moves', async () => {
+    rpc.mockResolvedValue({ data: null, error: null });
+    expect(await applyTablePlan('e1', moves)).toEqual({ error: null, changed: false });
+    expect(rpc).toHaveBeenCalledWith('apply_table_plan', { target_event: 'e1', moves });
+  });
+
+  it('flags seating_changed so the screen can refetch', async () => {
+    rpc.mockResolvedValue({ error: { code: '40001', message: 'seating_changed' } });
+    const result = await applyTablePlan('e1', moves);
+    expect(result.changed).toBe(true);
+    expect(result.error).toBe('Seating changed while you were looking.');
+  });
+
+  it('maps other refusals in plain words and leaves changed false', async () => {
+    rpc.mockResolvedValue({ error: { code: '23514', message: 'table full' } });
+    const result = await applyTablePlan('e1', moves);
+    expect(result.changed).toBe(false);
+    expect(result.error).toBe('Someone just took the last seat at that table.');
+  });
+
+  it('falls back to the generic error when the call throws', async () => {
+    rpc.mockRejectedValueOnce(new Error('offline'));
+    const r = await applyTablePlan('e1', moves);
+    expect(r).toEqual({ error: GENERIC_ERROR, changed: false });
+  });
+});
+
 describe('takesSeat', () => {
   it('counts a confirmed booking', () => {
     expect(takesSeat({ status: 'confirmed' })).toBe(true);
@@ -458,6 +489,15 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
     // 'wide'.
     'unrecognized stage: %':
       'only reachable from an internal, non-granted function (announce_table_fourth)',
+
+    // --- Date poll (batch 4b-2): lib/date-poll.ts's datePollErrorMessage owns
+    // these, pinned by lib/date-poll.test.ts. ---
+    poll_open: 'raised by offer_event_dates — mapped by lib/date-poll.ts, not this module’s',
+    invalid_options: 'raised by offer_event_dates — mapped by lib/date-poll.ts, not this module’s',
+    poll_closed: 'raised by vote_event_dates/choose_event_date — mapped by lib/date-poll.ts, not this module’s',
+    too_many_moves: 'raised by choose_event_date — mapped by lib/date-poll.ts, not this module’s',
+    'no such option':
+      'raised by vote_event_dates/choose_event_date for a stale option id; falls back to the generic message',
 
     // --- Category 2: lib/events.ts's own functions, mapped by its own
     // RPC_ERROR_MESSAGES (lib/events.ts) and pinned by lib/events.test.ts. ---

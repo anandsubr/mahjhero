@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -350,7 +350,25 @@ vi.mock('../../lib/standing-seats', async (importOriginal) => {
   };
 });
 
+const fetchDatePoll = vi.fn();
+const offerEventDates = vi.fn();
+const voteEventDates = vi.fn();
+const chooseEventDate = vi.fn();
+
+vi.mock('../../lib/date-poll', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/date-poll')>();
+  return {
+    ...actual,
+    fetchDatePoll: (...args: unknown[]) => fetchDatePoll(...args),
+    offerEventDates: (...args: unknown[]) => offerEventDates(...args),
+    voteEventDates: (...args: unknown[]) => voteEventDates(...args),
+    chooseEventDate: (...args: unknown[]) => chooseEventDate(...args),
+  };
+});
+
 beforeEach(() => {
+  fetchDatePoll.mockReset();
+  fetchDatePoll.mockResolvedValue(null);
   fetchVenuePlace.mockResolvedValue({ address: '12 Elm St', locality: 'Newton' });
   shareGame.mockResolvedValue('copied');
   vi.clearAllMocks();
@@ -1079,6 +1097,42 @@ describe('organizer view', () => {
       await screen.findByRole('button', { name: 'Open the game thread' }),
     ).toBeTruthy();
     expect(screen.queryByText('Message everyone booked')).toBeNull();
+  });
+
+  describe('date poll', () => {
+    it('keeps the sheet open and shows the error inside it when offering fails', async () => {
+      offerEventDates.mockResolvedValue({ error: 'Pick dates in the future that differ from each other and from the current date.' });
+      render(<EventScreen />);
+      await screen.findByText('Thursday Mahjong');
+      fireEvent.click(await screen.findByRole('button', { name: 'Offer other dates' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Start the poll' }));
+      const sheet = await screen.findByTestId('offer-dates-sheet');
+      await waitFor(() =>
+        expect(within(sheet).getByText(/Pick dates in the future/)).toBeTruthy(),
+      );
+      expect(screen.getByTestId('offer-dates-sheet')).toBeTruthy();
+    });
+
+    it('reloads the poll after a vote fails because it closed', async () => {
+      fetchRoster.mockResolvedValue(MEMBER_ROLE);
+      const poll = {
+        options: [
+          { id: null, starts_at: '2030-01-01T00:00:00Z', count: 1, mine: false },
+          { id: 'o1', starts_at: '2030-01-02T00:00:00Z', count: 0, mine: false },
+        ],
+      };
+      fetchDatePoll.mockResolvedValue(poll);
+      voteEventDates.mockImplementation(async () => {
+        fetchDatePoll.mockResolvedValue(null);
+        return { error: 'This poll has closed.' };
+      });
+      render(<EventScreen />);
+      const boxes = await screen.findAllByRole('checkbox');
+      fireEvent.click(boxes[1]);
+      fireEvent.click(screen.getByRole('button', { name: 'Save my dates' }));
+      await waitFor(() => expect(screen.queryByText('Which dates work for you?')).toBeNull());
+      expect(await screen.findByText('This poll has closed.')).toBeTruthy();
+    });
   });
 
   describe('seat-tap host controls: wired into the event screen', () => {

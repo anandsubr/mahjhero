@@ -417,6 +417,27 @@ export function bodyFor(
       };
     }
 
+    case 'event_date_moved': {
+      // Written by choose_event_date (20261206100000): the host moved the
+      // game to another date. The payload carries the new starts_at; the
+      // row's own event_starts_at is the same moment.
+      const title = row.event_title ?? 'The game';
+      const when = formatWhen({
+        ...row,
+        event_starts_at: payloadText(row, 'starts_at') || row.event_starts_at,
+      });
+      return {
+        subject: `${title} has moved`,
+        headline: `${title} has moved`,
+        paragraphs: [
+          `${when ? `Now ${when}.` : 'It has a new date.'} Your booking stands.`,
+          "Can't make the new date? Open the game and tap Can't make it?",
+        ],
+        cta: { label: 'See the game', url },
+        footerNote: seatFooter,
+      };
+    }
+
     default:
       return unhandledKind(row.kind);
   }

@@ -59,6 +59,41 @@ export function parseWantsMoreRequest(body: unknown): WantsMoreRequest | null {
 }
 
 /**
+ * "Which dates work for you?" (batch 4b-2):
+ * `{ action: 'vote_dates', token, currentWorks, optionIds, name, secret? }`.
+ * The name may be empty: a returning guest (secret) or a signed-in member
+ * needs none, and the SQL decides. Lengths are rechecked there.
+ */
+export type VoteDatesRequest = {
+  token: string;
+  currentWorks: boolean;
+  optionIds: string[];
+  name: string;
+  secret: string | null;
+};
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseVoteDatesRequest(body: unknown): VoteDatesRequest | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.action !== 'vote_dates') return null;
+  if (typeof b.token !== 'string' || b.token.length < 20 || b.token.length > 100) return null;
+  if (typeof b.currentWorks !== 'boolean') return null;
+  if (!Array.isArray(b.optionIds) || b.optionIds.length > 3) return null;
+  if (!b.optionIds.every((id) => typeof id === 'string' && UUID_SHAPE.test(id))) return null;
+  if (typeof b.name !== 'string' || b.name.length > 80) return null;
+  const secret = typeof b.secret === 'string' && b.secret.length >= 20 ? b.secret : null;
+  return {
+    token: b.token,
+    currentWorks: b.currentWorks,
+    optionIds: b.optionIds as string[],
+    name: b.name.trim(),
+    secret,
+  };
+}
+
+/**
  * Who viewed the page, for log_night_view, as a SHA-256 hex digest of the
  * client's address, user agent and today's UTC date, salted with a server
  * secret. The address itself is never stored; the date makes the same
@@ -89,6 +124,8 @@ export function rsvpError(message: string): { status: number; error: string } {
   if (message.includes('rate_limited')) return { status: 429, error: 'rate_limited' };
   if (message.includes('full')) return { status: 409, error: 'full' };
   if (message.includes('not_found')) return { status: 404, error: 'not_found' };
+  if (message.includes('poll_closed')) return { status: 409, error: 'poll_closed' };
+  if (message.includes('no such option')) return { status: 409, error: 'poll_changed' };
   if (message.includes('invalid_email')) return { status: 400, error: 'invalid_email' };
   if (message.includes('invalid_name')) return { status: 400, error: 'invalid_name' };
   return { status: 500, error: 'failed' };

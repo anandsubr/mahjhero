@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildDateMovedEmail,
   buildGuestEmail,
   buildHostEmail,
   nightLink,
@@ -109,5 +110,33 @@ describe('secretMatches', () => {
     expect(await secretMatches('drain', 'drain')).toBe(true);
     expect(await secretMatches('drainx', 'drain')).toBe(false);
     expect(await secretMatches(null, 'drain')).toBe(false);
+  });
+});
+
+describe('buildDateMovedEmail', () => {
+  const facts = {
+    name: 'Gus Ortiz',
+    title: 'Friday Mahj',
+    hostFirstName: 'Priya',
+    startsAt: '2026-12-14T00:00:00Z',
+    timezone: 'America/New_York',
+    area: 'Park Slope',
+    link: 'https://app.mahjhero.com/e/tok?r=sec',
+  };
+
+  it('says the new date, keeps the RSVP, and links the guest back', () => {
+    const body = buildDateMovedEmail(facts);
+    expect(body.subject).toBe('Friday Mahj has moved to Sunday, December 13 at 7:00 PM');
+    expect(body.paragraphs).toEqual([
+      'Hi Gus,',
+      "Priya's Friday Mahj has a new date: Sunday, December 13 at 7:00 PM in Park Slope.",
+      "Your RSVP still stands. If the new date doesn't work, use your link to change your answer.",
+    ]);
+    expect(body.cta).toEqual({ label: 'Open your invite', url: facts.link });
+  });
+
+  it('drops the area and the host name when there are none', () => {
+    const body = buildDateMovedEmail({ ...facts, area: '', hostFirstName: '' });
+    expect(body.paragraphs[1]).toBe('Friday Mahj has a new date: Sunday, December 13 at 7:00 PM.');
   });
 });

@@ -3,7 +3,7 @@ begin;
 -- search_path. Every test file needs this line or plan() will not resolve.
 set local search_path to extensions, public;
 
-select plan(130);
+select plan(136);
 
 /*
  * Guards the privileges themselves, not the policies.
@@ -811,6 +811,11 @@ select is(
        'public.claim_standing_seat(uuid)',
        'public.release_standing_seat(uuid, uuid)',
        'public.standing_seat_limit(uuid)',
+       'public.apply_table_plan(uuid, jsonb)',
+       'public.offer_event_dates(uuid, jsonb)',
+       'public.vote_event_dates(uuid, boolean, uuid[])',
+       'public.event_date_poll(uuid)',
+       'public.choose_event_date(uuid, uuid)',
        'public.create_mahj_night(text, date, time, int, text, text, int, text, boolean, text, text, int, public.mahj_money, text)',
        'public.set_mahj_night_details(uuid, text, boolean, int, public.mahj_money, text)',
          'public.set_rsvp_table(uuid, int)',
@@ -964,6 +969,11 @@ select is(
          'public.claim_standing_seat(uuid)',
          'public.release_standing_seat(uuid, uuid)',
          'public.standing_seat_limit(uuid)',
+         'public.apply_table_plan(uuid, jsonb)',
+         'public.offer_event_dates(uuid, jsonb)',
+         'public.vote_event_dates(uuid, boolean, uuid[])',
+         'public.event_date_poll(uuid)',
+         'public.choose_event_date(uuid, uuid)',
          'public.create_mahj_night(text, date, time, int, text, text, int, text, boolean, text, text, int, public.mahj_money, text)',
          'public.set_mahj_night_details(uuid, text, boolean, int, public.mahj_money, text)',
          'public.set_rsvp_table(uuid, int)',
@@ -1351,6 +1361,42 @@ select ok(
   has_function_privilege(
     'service_role', 'public.delete_account_data(uuid)', 'EXECUTE'),
   'service_role can execute delete_account_data'
+);
+
+-- ---------------------------------------------------------------------------
+-- The guest date-poll functions (20261206100000) are service-role only: the
+-- mahj-night function calls them for guests, nobody else.
+-- ---------------------------------------------------------------------------
+
+select ok(
+  not has_function_privilege(
+    'anon', 'public.event_date_poll_public(text, text, uuid)', 'EXECUTE'),
+  'anon cannot execute event_date_poll_public'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated', 'public.event_date_poll_public(text, text, uuid)', 'EXECUTE'),
+  'authenticated cannot execute event_date_poll_public'
+);
+select ok(
+  has_function_privilege(
+    'service_role', 'public.event_date_poll_public(text, text, uuid)', 'EXECUTE'),
+  'service_role can execute event_date_poll_public'
+);
+select ok(
+  not has_function_privilege(
+    'anon', 'public.vote_event_dates_public(text, boolean, uuid[], text, text, uuid, text)', 'EXECUTE'),
+  'anon cannot execute vote_event_dates_public'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated', 'public.vote_event_dates_public(text, boolean, uuid[], text, text, uuid, text)', 'EXECUTE'),
+  'authenticated cannot execute vote_event_dates_public'
+);
+select ok(
+  has_function_privilege(
+    'service_role', 'public.vote_event_dates_public(text, boolean, uuid[], text, text, uuid, text)', 'EXECUTE'),
+  'service_role can execute vote_event_dates_public'
 );
 
 select * from finish();

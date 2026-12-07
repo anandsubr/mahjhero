@@ -12,6 +12,7 @@ import {
   clientIp,
   eventLink,
   parseRsvpRequest,
+  parseVoteDatesRequest,
   parseWantsMoreRequest,
   rsvpError,
   shapePage,
@@ -53,6 +54,8 @@ function json(body: unknown, status: number): Response {
  *   GET  ?token=…&r=<rsvp secret>   the event page, cut to this viewer
  *   POST { token, name, email, status, isBeginner, secret? }   RSVP
  *   POST { action: 'wants_more', token, secret? }   "Want a regular game?"
+ *   GET  also &v=<vote secret> for the date poll; POST
+ *        { action: 'vote_dates', token, currentWorks, optionIds, name, secret? }
  *
  * A signed-in caller's JWT (Authorization: Bearer …) is verified here with
  * auth.getUser; only then is their id passed on as `viewer`, which is what
@@ -87,7 +90,14 @@ Deno.serve(async (request: Request): Promise<Response> => {
     const page = data as Record<string, unknown>;
     // A host looking at their own night isn't a visit worth counting.
     if (page.tier !== 'host') await logView(admin, request, token);
-    return json({ page: { ...shapePage(page), warm_up: await warmUp(admin, token) } }, 200);
+    const voteSecret = url.searchParams.get('v');
+    return json({
+      page: {
+        ...shapePage(page),
+        warm_up: await warmUp(admin, token),
+        date_poll: await datePoll(admin, token, voteSecret && voteSecret.length >= 20 ? voteSecret : null, viewer),
+      },
+    }, 200);
   }
 
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
@@ -113,6 +123,27 @@ Deno.serve(async (request: Request): Promise<Response> => {
       return json({ error: mapped.error }, mapped.status);
     }
     return json({ ok: true }, 200);
+  }
+
+  if ((body as { action?: unknown } | null)?.action === 'vote_dates') {
+    const vote = parseVoteDatesRequest(body);
+    if (!vote) return json({ error: 'invalid_request' }, 400);
+    const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+    const { data, error } = await admin.rpc('vote_event_dates_public', {
+      token: vote.token,
+      current_works: vote.currentWorks,
+      option_ids: vote.optionIds,
+      voter_name: vote.name,
+      vote_secret: vote.secret,
+      viewer,
+      client_ip: clientIp(request.headers),
+    });
+    if (error) {
+      const mapped = rsvpError(error.message ?? '');
+      if (mapped.status === 500) console.error('mahj-night: vote_event_dates_public failed', error);
+      return json({ error: mapped.error }, mapped.status);
+    }
+    return json({ secret: (data as { secret: string | null } | null)?.secret ?? null }, 200);
   }
 
   const rsvp = parseRsvpRequest(body);
@@ -199,6 +230,34 @@ async function warmUp(admin: Admin, token: string): Promise<unknown> {
     return data ?? null;
   } catch (cause) {
     console.error('mahj-night: night_warm_up failed', cause);
+    return null;
+  }
+}
+
+/**
+ * The night's date poll (event_date_poll_public, 20261206100000), or null:
+ * counts and this viewer's own ticks, never names. Never breaks the page: a
+ * failed read just means no poll.
+ */
+async function datePoll(
+  admin: Admin,
+  token: string,
+  voteSecret: string | null,
+  viewer: string | null,
+): Promise<unknown> {
+  try {
+    const { data, error } = await admin.rpc('event_date_poll_public', {
+      token,
+      vote_secret: voteSecret,
+      viewer,
+    });
+    if (error) {
+      console.error('mahj-night: event_date_poll_public failed', error);
+      return null;
+    }
+    return data ?? null;
+  } catch (cause) {
+    console.error('mahj-night: event_date_poll_public failed', cause);
     return null;
   }
 }
