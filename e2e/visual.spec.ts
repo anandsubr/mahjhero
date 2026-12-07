@@ -1362,6 +1362,126 @@ test.describe('signed in', () => {
         }
       });
 
+      // Batch 4b-1 rotating host. Fixture data goes in through the service
+      // role (the RPCs need an auth.uid()); each test switches the group's
+      // `hosts_rotate` back off and clears the rotation afterwards.
+      async function seedRotation(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        clubId: string,
+        people: { id: string; place: string; locality: string }[],
+      ) {
+        for (const [index, person] of people.entries()) {
+          const { data: venue, error: venueError } = await admin
+            .from('venues')
+            .insert({
+              name: person.place,
+              address_line: `${index + 10} Maple Street`,
+              locality: person.locality,
+              added_by_club_id: clubId,
+              created_by: person.id,
+            })
+            .select('id')
+            .single();
+          if (venueError) throw venueError;
+          const { error } = await admin
+            .from('host_rotation')
+            .insert({ club_id: clubId, profile_id: person.id, position: index + 1, venue_id: venue.id });
+          if (error) throw error;
+        }
+        const { error } = await admin.from('clubs').update({ hosts_rotate: true }).eq('id', clubId);
+        if (error) throw error;
+      }
+
+      async function seedFillerMember(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        clubId: string,
+        name: string,
+        label: string,
+      ): Promise<string> {
+        const { data, error } = await admin.auth.admin.createUser({
+          email: `rotation-${label}-${userId.slice(0, 8)}@example.com`,
+          email_confirm: true,
+        });
+        if (error || !data.user) throw error ?? new Error('createUser failed');
+        const { error: profileError } = await admin
+          .from('profiles')
+          .update({ display_name: name, skill_level: 'intermediate' })
+          .eq('id', data.user.id);
+        if (profileError) throw profileError;
+        const { error: memberError } = await admin
+          .from('club_members')
+          .insert({ club_id: clubId, profile_id: data.user.id, role: 'member' });
+        if (memberError) throw memberError;
+        return data.user.id;
+      }
+
+      async function clearRotation(admin: ReturnType<typeof fixtureAdminClient>, clubId: string) {
+        await admin.from('clubs').update({ hosts_rotate: false }).eq('id', clubId);
+        await admin.from('host_rotation').delete().eq('club_id', clubId);
+      }
+
+      test(`group members with a host rotation at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        try {
+          const mara = await seedFillerMember(admin, seeded.clubId, 'Mara Ellison', 'mara');
+          const devon = await seedFillerMember(admin, seeded.clubId, 'Devon Cole', 'devon');
+          await seedRotation(admin, seeded.clubId, [
+            { id: mara, place: "Mara's place", locality: 'Newton' },
+            { id: userId, place: "Wei's place", locality: 'Brookline' },
+            { id: devon, place: "Devon's place", locality: 'Needham' },
+          ]);
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/members`);
+          await expect(page.getByText('Host rotation', { exact: true })).toBeVisible();
+          await expect(page.getByText('1. Mara Ellison · Newton')).toBeVisible();
+          await expect(page.getByText('2. Wei Chen · Brookline')).toBeVisible();
+          await expect(page.getByText('3. Devon Cole · Needham')).toBeVisible();
+          await captureScreen(page, vp, `club-members-rotation-${vp.name}.png`, [...CLUB_HUB_HEADER_CODE_ROW_MASK, ...MEMBER_AVATAR_MASK]);
+        } finally {
+          await clearRotation(admin, seeded.clubId);
+        }
+      });
+
+      // The asked member's card under the facts card: first in the rotation,
+      // the group's soonest unhosted game, so the refresh asks them.
+      test(`event detail with a host turn at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        try {
+          const mara = await seedFillerMember(admin, seeded.clubId, 'Mara Ellison', 'mara');
+          await seedRotation(admin, seeded.clubId, [
+            { id: userId, place: "Wei's place", locality: 'Brookline' },
+            { id: mara, place: "Mara's place", locality: 'Newton' },
+          ]);
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          await expect(page.getByText('Your turn to host. Have it at your place?')).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Host at my place' })).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Pass this time' })).toBeVisible();
+          await captureScreen(page, vp, `event-detail-host-turn-${vp.name}.png`, SEAT_AVATAR_MASK);
+        } finally {
+          await clearRotation(admin, seeded.clubId);
+        }
+      });
+
+      // A series game with the member's own standing seat; as the organizer
+      // they also see the holder list with its Release control.
+      test(`event detail with standing seats at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const { error } = await admin
+          .from('standing_seats')
+          .insert({ series_id: seeded.seriesId, profile_id: userId });
+        if (error) throw error;
+        try {
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          await expect(page.getByText('You have a standing seat')).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Give up my standing seat' })).toBeVisible();
+          await captureScreen(page, vp, `event-detail-standing-seats-${vp.name}.png`, SEAT_AVATAR_MASK);
+        } finally {
+          await admin.from('standing_seats').delete().eq('series_id', seeded.seriesId);
+        }
+      });
+
       // Tonight's warm-up (v3): the tile row is the answer. Before the game
       // starts a tap only marks your pick (an ink ring), and the answer
       // waits for the start. On a phone the seven tiles wrap 4 + 3.

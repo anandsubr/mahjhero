@@ -1,4 +1,4 @@
-import { formatEventWhen } from './events';
+import { formatEventDate, formatEventWhen } from './events';
 import { supabase } from './supabase';
 
 /** Mirrors supabase/functions/deliver-notifications/types.ts's OutboxKind
@@ -23,7 +23,8 @@ export type OutboxKind =
   | 'booking_invite_withdrawn'
   | 'booking_cancelled_by_member'
   | 'night_interest'
-  | 'join_request';
+  | 'join_request'
+  | 'host_turn';
 
 /** One row of fetch_my_notifications() -- the RPC's own returns table (...)
  *  shape, column for column. */
@@ -272,6 +273,19 @@ export function describeNotification(
         headline: 'Someone asked to join',
         detail: `${who} asked to join ${group} through its link.`,
         href: `/clubs/${row.club_id}/members`,
+      };
+    }
+
+    case 'host_turn': {
+      // Written by the host-rotation refresh (20261205110000): it is this
+      // person's turn to host the group's next unhosted game.
+      const title = row.event_title ?? 'the game';
+      const startsAt = row.event_starts_at ?? payloadText(row, 'starts_at');
+      const on = startsAt ? ` on ${formatEventDate(startsAt, row.club_timezone)}` : '';
+      return {
+        headline: 'Your turn to host',
+        detail: `Your turn to host ${title}${on}. Can you have it at your place?`,
+        href: href(row),
       };
     }
 

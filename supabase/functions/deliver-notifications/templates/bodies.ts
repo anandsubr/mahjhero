@@ -87,7 +87,7 @@ const REMINDER_FOOTER =
   "You're getting this because you have a seat at this game. Reminders for games you've booked can't be switched off.";
 
 /**
- * Reached only when `row.kind` isn't one of the eighteen cases below. For a
+ * Reached only when `row.kind` isn't one of the nineteen cases below. For a
  * genuine `RenderRow` that's impossible by type, which is the point: the
  * parameter type is `never`, so TypeScript narrows `row.kind` to `never`
  * in the `default:` branch below only when every member of `OutboxKind`
@@ -397,6 +397,23 @@ export function bodyFor(
         ],
         cta: { label: 'See the request', url: `${appUrl}/clubs/${row.club_id}/members` },
         footerNote: `You're getting this because you host ${group}.`,
+      };
+    }
+
+    case 'host_turn': {
+      // Written by the host-rotation refresh (20261205110000): it is this
+      // person's turn to host the group's next unhosted game.
+      const title = row.event_title ?? 'the game';
+      const when = formatWhen(row);
+      return {
+        subject: `Your turn to host: ${title}`,
+        headline: 'Your turn to host',
+        paragraphs: [
+          `Your turn to host ${title}${when ? ` on ${when}` : ''}. Can you have it at your place?`,
+          "Say yes or pass from the game page. If you pass, we'll ask the next person.",
+        ],
+        cta: { label: 'See the game', url },
+        footerNote: `You're getting this because you're in ${row.club_name}'s host rotation.`,
       };
     }
 

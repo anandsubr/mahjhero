@@ -2,6 +2,8 @@ import { useLocalSearchParams } from 'expo-router';
 import { useRef } from 'react';
 import ClubMembers, { type ClubMembersHandle } from '../../../../components/ClubMembers';
 import HubSection from '../../../../components/hub/HubSection';
+import HostRotationSection from '../../../../components/hub/HostRotationSection';
+import { useSession } from '../../../../lib/session';
 import { useClubHub } from '../../../../components/hub/ClubHubContext';
 
 /**
@@ -14,6 +16,7 @@ import { useClubHub } from '../../../../components/hub/ClubHubContext';
  */
 export default function MembersSection() {
   const { club, role } = useClubHub();
+  const { session } = useSession();
   const { imported } = useLocalSearchParams<{ imported?: string }>();
   const membersRef = useRef<ClubMembersHandle>(null);
 
@@ -24,6 +27,13 @@ export default function MembersSection() {
 
   return (
     <HubSection onRefresh={() => membersRef.current?.reload() ?? Promise.resolve()}>
+      {club.hosts_rotate ? (
+        <HostRotationSection
+          clubId={club.id}
+          isOrganizer={role === 'host' || role === 'co_organizer'}
+          myId={session?.user.id ?? null}
+        />
+      ) : null}
       <ClubMembers ref={membersRef} club={club} role={role} importedCount={importedCount} />
     </HubSection>
   );

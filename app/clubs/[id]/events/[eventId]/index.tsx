@@ -18,6 +18,8 @@ import RoundTimer from '../../../../../components/RoundTimer';
 import CueCardDrawer, { CueCardsRow } from '../../../../../components/CueCardDrawer';
 import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
+import HostTurnCard from '../../../../../components/game/HostTurnCard';
+import StandingSeatRow from '../../../../../components/game/StandingSeatRow';
 import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
 import ThemeBand from '../../../../../components/hub/ThemeBand';
@@ -102,6 +104,20 @@ import {
 } from '../../../../../lib/events';
 import { gameHeadline } from '../../../../../lib/home';
 import { actorName } from '../../../../../lib/members';
+import {
+  answerHostTurn,
+  assignHostAsk,
+  fetchHostAskTarget,
+  fetchHostRotation,
+  type RotationEntry,
+} from '../../../../../lib/host-rotation';
+import {
+  claimStandingSeat,
+  fetchStandingSeats,
+  releaseStandingSeat,
+  standingSeatLabel,
+  type StandingSeats,
+} from '../../../../../lib/standing-seats';
 import { openThreadForEvent } from '../../../../../lib/messages';
 import {
   deleteRound,
@@ -255,6 +271,13 @@ export default function EventScreen() {
   // sheet's entry points are hidden on failure rather than opened onto an
   // empty picker.
   const [roster, setRoster] = useState<ClubMember[]>([]);
+  const [rotation, setRotation] = useState<RotationEntry[]>([]);
+  // The one game of the group that can carry a host ask (host_ask_target).
+  const [hostAskTarget, setHostAskTarget] = useState<string | null>(null);
+  // Standing seats on a repeating game (batch 4b-1), and how many games the
+  // member's last claim could only waitlist them for.
+  const [standingSeats, setStandingSeats] = useState<StandingSeats | null>(null);
+  const [standingWaitlisted, setStandingWaitlisted] = useState(0);
   const [rosterFailed, setRosterFailed] = useState(false);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
@@ -401,8 +424,22 @@ export default function EventScreen() {
 
     setAcceptedCount(headcount);
 
-    setSeries(
-      loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null,
+    // Host rotation (batch 4b-1): only a group whose hosts rotate needs it.
+    const [loadedRotation, loadedAskTarget] = loadedClub?.hosts_rotate
+      ? await Promise.all([fetchHostRotation(clubId), fetchHostAskTarget(clubId)])
+      : [null, null];
+    setRotation(loadedRotation ?? []);
+    setHostAskTarget(loadedAskTarget);
+
+    const loadedSeries = loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null;
+    setSeries(loadedSeries);
+    setStandingSeats(
+      loadedEvent?.series_id &&
+        loadedSeries &&
+        !loadedSeries.ended_at &&
+        loadedEvent.game_mode !== 'invite_only'
+        ? await fetchStandingSeats(loadedEvent.series_id, clubId)
+        : null,
     );
     setReady(true);
 
@@ -588,6 +625,48 @@ export default function EventScreen() {
   const now = new Date();
 
   const canBook = event.status === 'published' && new Date(event.starts_at) > now;
+
+  // A name for the host turn: the rotation, else the roster (a host who has
+  // since left the rotation is still a member).
+  function memberName(profileId: string | null | undefined): string | null {
+    if (!profileId) return null;
+    return (
+      rotation.find((r) => r.profileId === profileId)?.name ??
+      roster.find((m) => m.profile_id === profileId)?.display_name ??
+      null
+    );
+  }
+  const hostingName = firstName(memberName(event.host_id));
+  // Only the game the group's ask is on gets the card: one carrying an ask,
+  // or (for an organizer's "Nobody's hosting yet") the group's soonest
+  // unhosted game. Later games wait their turn and show nothing; an
+  // organizer's pick there would be refused anyway.
+  const showHostTurn =
+    club.hosts_rotate === true &&
+    canBook &&
+    !event.host_id &&
+    (!!event.host_asked_id || event.id === hostAskTarget);
+
+  async function onAnswerHostTurn(accept: boolean) {
+    await run(() => answerHostTurn(event!.id, accept));
+  }
+
+  async function onAssignHostAsk(profileId: string) {
+    await run(() => assignHostAsk(event!.id, profileId));
+  }
+
+  async function onClaimStandingSeat() {
+    await run(async () => {
+      const result = await claimStandingSeat(event!.series_id!);
+      setStandingWaitlisted(result.error ? 0 : result.waitlisted);
+      return result;
+    });
+  }
+
+  async function onReleaseStandingSeat(profileId?: string) {
+    setStandingWaitlisted(0);
+    await run(() => releaseStandingSeat(event!.series_id!, profileId));
+  }
 
   // A member's own already-confirmed booking can be placed or moved
   // through the whole live game, not just before kickoff --
@@ -1245,7 +1324,13 @@ export default function EventScreen() {
         date={formatEventDate(event.starts_at, club.timezone)}
         time={formatEventTime(event.starts_at, club.timezone).toLowerCase()}
         place={event.venue_name}
-        placeDetail={placeDetail(venuePlace, event.public_area)}
+        placeDetail={
+          hostingName
+            ? [`${hostingName}'s hosting`, placeDetail(venuePlace, event.public_area)]
+                .filter(Boolean)
+                .join(' \u00b7 ')
+            : placeDetail(venuePlace, event.public_area)
+        }
         calendar={
           event.status !== 'cancelled' && Date.parse(event.ends_at) > Date.now()
             ? {
@@ -1272,6 +1357,18 @@ export default function EventScreen() {
         }
         busy={busy}
       />
+
+      {showHostTurn ? (
+        <HostTurnCard
+          askedName={memberName(event.host_asked_id)}
+          isMe={event.host_asked_id === me}
+          isOrganizer={isOrganizer}
+          rotation={rotation}
+          onAnswer={(accept) => void onAnswerHostTurn(accept)}
+          onAssign={(profileId) => void onAssignHostAsk(profileId)}
+          busy={busy}
+        />
+      ) : null}
 
       {error ? <ErrorBanner message={error} /> : null}
       {myInvite && canBook ? (
@@ -1658,6 +1755,20 @@ export default function EventScreen() {
           </Text>
         </Card>
       )}
+
+      {series && standingSeats && event.status !== 'cancelled' ? (
+        <StandingSeatRow
+          label={standingSeatLabel(series.frequency)}
+          holders={standingSeats.holders}
+          limit={standingSeats.limit}
+          mine={standingSeats.holders.some((h) => h.profileId === me)}
+          isOrganizer={isOrganizer}
+          onClaim={() => void onClaimStandingSeat()}
+          onRelease={(profileId) => void onReleaseStandingSeat(profileId)}
+          busy={busy}
+          waitlistedNote={standingWaitlisted}
+        />
+      ) : null}
 
       {roundsFailed ? (
         <Text style={styles.help}>Could not load rounds for this game.</Text>
