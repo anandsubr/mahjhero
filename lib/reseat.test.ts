@@ -245,7 +245,8 @@ describe('suggestReseat', () => {
           if (m.some((p) => p.skill === 'intermediate' || p.skill === 'advanced')) exp[assign[k]] = true;
         });
         if (used.some((u, i) => u > rooms[i])) return null;
-        return { cov: exp.filter(Boolean).length, spread: Math.max(...used) - Math.min(...used) };
+        const live = used.filter((_, i) => rooms[i] > 0);
+        return { cov: exp.filter(Boolean).length, spread: Math.max(...live) - Math.min(...live) };
       };
       let opt = { cov: -1, spread: 99 };
       const walk = (k: number, assign: number[]) => {
@@ -266,11 +267,60 @@ describe('suggestReseat', () => {
         for (const m of groups) expect(new Set(m.map((p) => tableOf(plan, p.bookingId))).size).toBe(1);
         expect(covered(plan, players)).toBe(opt.cov);
         const counts = sizes(plan);
-        expect(Math.max(...counts) - Math.min(...counts)).toBe(opt.spread);
+        const live = counts.filter((_, i) => rooms[i] > 0);
+        expect(Math.max(...live) - Math.min(...live)).toBe(opt.spread);
         if (keepPlaces && current.cov === opt.cov && current.spread === opt.spread) {
           expect(plan.moved).toEqual([]);
         }
       }
+    }
+  });
+
+  // Full 4-seat tables, singles and pairs alternating, every fifth player advanced.
+  const bigSeating = (nTables: number, heldFirst = false) => {
+    const tables = Array.from({ length: nTables }, (_, i) => table(`T${i}`, 4, heldFirst && i === 0 ? 4 : 0));
+    const players: ReseatPlayer[] = [];
+    let n = 0;
+    let g = 0;
+    tables.forEach((t, ti) => {
+      if (heldFirst && ti === 0) return;
+      let left = 4;
+      let pair = ti % 2 === 0;
+      while (left > 0) {
+        const size = Math.min(left, pair ? 2 : 1);
+        g++;
+        for (let k = 0; k < size; k++, n++) {
+          players.push(player(`p${n}`, t.id, n % 5 === 0 ? 'advanced' : 'beginner', `g${g}`));
+        }
+        left -= size;
+        pair = !pair;
+      }
+    });
+    return { tables, players };
+  };
+
+  it.each([
+    [6, false],
+    [8, false],
+    [10, false],
+    [8, true],
+    [10, true],
+  ])('big_tables_%i_held_first_%s_never_worse_than_current', (nTables, heldFirst) => {
+    const { tables, players } = bigSeating(nTables, heldFirst);
+    const current = {
+      tables: tables.map((t) => ({ tableId: t.id, bookingIds: players.filter((p) => p.tableId === t.id).map((p) => p.bookingId) })),
+    } as ReturnType<typeof suggestReseat>;
+    const currentCovered = covered(current, players);
+    for (let seed = 1; seed <= 5; seed++) {
+      const t0 = Date.now();
+      const kept = suggestReseat(tables, players, { random: mulberry32(seed) });
+      expect(Date.now() - t0).toBeLessThan(200);
+      expect(kept.moved).toEqual([]);
+      expect(covered(kept, players)).toBe(currentCovered);
+      const t1 = Date.now();
+      const fresh = suggestReseat(tables, players, { keepPlaces: false, random: mulberry32(seed) });
+      expect(Date.now() - t1).toBeLessThan(200);
+      expect(covered(fresh, players)).toBeGreaterThanOrEqual(currentCovered);
     }
   });
 });

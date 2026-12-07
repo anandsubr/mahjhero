@@ -68,11 +68,13 @@ function better(a: Score, b: Score, useMoved: boolean): boolean {
  * (`capacity - held`). Callers pass only seated players, whose `tableId` is
  * one of `tables`. Among all valid assignments the search picks, in order:
  *  1. the most tables holding an experienced unit (intermediate or advanced);
- *  2. the smallest difference between the fullest and emptiest table;
+ *  2. the smallest difference between the fullest and emptiest table (tables
+ *     with no room left are ignored for this);
  *  3. with `keepPlaces` (default), the fewest players moved.
  * Remaining ties are broken with `random`, so `keepPlaces: false` ("Shuffle
  * again") varies. The search is capped (about 200k nodes) and returns the best
- * found. If no valid assignment exists, the current seating comes back with
+ * found. A valid current seating seeds the search, so a capped search never
+ * returns anything worse than it. If no valid assignment exists, the current seating comes back with
  * `moved: []`.
  */
 export function suggestReseat(
@@ -91,7 +93,8 @@ export function suggestReseat(
   const used = tables.map(() => 0);
   const expAt = tables.map(() => 0);
   const choice: number[] = [];
-  const perfectSpread = players.length % tables.length === 0 ? 0 : 1;
+  const active = rooms.map((r, i) => i).filter((i) => rooms[i] > 0);
+  const perfectSpread = active.length === 0 || players.length % active.length === 0 ? 0 : 1;
   const perfectCovered = Math.min(tables.length, expUnits);
 
   let best: { score: Score; choice: number[] } | null = null;
@@ -105,7 +108,7 @@ export function suggestReseat(
 
   const leaf = () => {
     const covered = expAt.filter((n) => n > 0).length;
-    const spread = Math.max(...used) - Math.min(...used);
+    const spread = active.length === 0 ? 0 : Math.max(...active.map((i) => used[i])) - Math.min(...active.map((i) => used[i]));
     const score = { covered, spread, moved: movedSoFar };
     if (!best || better(score, best.score, keepPlaces)) {
       best = { score, choice: [...choice] };
@@ -127,10 +130,11 @@ export function suggestReseat(
     if (best && covered + Math.min(expLeft[k], tables.length) < best.score.covered) return;
     const unit = units[k];
     const order = shuffled(tables.map((_, i) => i), random).sort((a, b) => used[a] - used[b]);
+    if (keepPlaces && homeIdx[k] >= 0) order.unshift(...order.splice(order.indexOf(homeIdx[k]), 1));
     for (const i of order) {
       if (used[i] + unit.size > rooms[i]) continue;
       const moves = keepPlaces && homeIdx[k] !== i ? unit.size : 0;
-      if (best && keepPlaces && best.score.covered === perfectCovered && best.score.spread <= perfectSpread && movedSoFar + moves >= best.score.moved) continue;
+      if (best && keepPlaces && best.score.covered === perfectCovered && best.score.spread <= perfectSpread && movedSoFar + moves > best.score.moved) continue;
       used[i] += unit.size;
       if (unit.experienced) expAt[i]++;
       movedSoFar += moves;
@@ -142,6 +146,29 @@ export function suggestReseat(
       used[i] -= unit.size;
     }
   };
+
+  // Seed with the current seating when it is valid (units whole, within room).
+  const currentValid =
+    units.every((u, k) => homeIdx[k] >= 0 && u.players.every((p) => p.tableId === u.home)) &&
+    units.reduce((acc, u, k) => ((acc[homeIdx[k]] += u.size), acc), tables.map(() => 0)).every((n, i) => n <= rooms[i]);
+  if (currentValid) {
+    units.forEach((u, k) => {
+      used[homeIdx[k]] += u.size;
+      if (u.experienced) expAt[homeIdx[k]]++;
+      choice.push(homeIdx[k]);
+    });
+    leaf();
+    // A shuffle should move people: any equally good found leaf replaces the seed.
+    if (!keepPlaces) {
+      done = false;
+      ties = 0;
+    }
+    units.forEach((u, k) => {
+      used[homeIdx[k]] -= u.size;
+      if (u.experienced) expAt[homeIdx[k]]--;
+    });
+    choice.length = 0;
+  }
   search(0);
 
   if (!best) return currentPlan(tables, players, enough);
