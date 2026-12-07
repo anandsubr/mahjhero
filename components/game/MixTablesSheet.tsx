@@ -17,6 +17,7 @@ export default function MixTablesSheet({
   players,
   onApply,
   onClose,
+  onShuffle,
   busy,
   error = null,
 }: {
@@ -25,6 +26,8 @@ export default function MixTablesSheet({
   players: ReseatPlayer[];
   onApply: (plan: ReseatPlan) => void;
   onClose: () => void;
+  /** Called when the host shuffles, so the screen can clear a stale error. */
+  onShuffle?: () => void;
   busy: boolean;
   /** Why the seating could not be applied, or the seating-changed notice. */
   error?: string | null;
@@ -97,7 +100,10 @@ export default function MixTablesSheet({
             block
             big={false}
             disabled={busy}
-            onPress={() => setPlan(suggestReseat(tables, players, { keepPlaces: false }))}
+            onPress={() => {
+              onShuffle?.();
+              setPlan(suggestReseat(tables, players, { keepPlaces: false }));
+            }}
             accessibilityLabel="Shuffle again"
           >
             Shuffle again

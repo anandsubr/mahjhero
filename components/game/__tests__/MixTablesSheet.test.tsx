@@ -87,6 +87,13 @@ describe('MixTablesSheet', () => {
     expect(suggestReseat).toHaveBeenCalledWith(tables, players, { keepPlaces: false });
   });
 
+  it('Shuffle again tells the screen so it can clear a stale error', () => {
+    const onShuffle = vi.fn();
+    setup({ onShuffle, error: 'Something went wrong.' });
+    fireEvent.click(screen.getByLabelText('Shuffle again'));
+    expect(onShuffle).toHaveBeenCalledTimes(1);
+  });
+
   it('Use this seating passes the shown plan', () => {
     const { onApply } = setup();
     fireEvent.click(screen.getByLabelText('Use this seating'));

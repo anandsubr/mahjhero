@@ -1627,6 +1627,7 @@ export default function EventScreen() {
           players={mixPlayers}
           onApply={(plan) => void onApplyMix(plan)}
           onClose={() => setMixOpen(false)}
+          onShuffle={() => setMixError(null)}
           busy={busy}
           error={mixError}
         />
