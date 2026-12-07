@@ -5,6 +5,7 @@ import {
   eventLink,
   formatWhen,
   parseRsvpRequest,
+  parseVoteDatesRequest,
   parseWantsMoreRequest,
   rsvpError,
   shapePage,
@@ -86,7 +87,40 @@ describe('rsvpError', () => {
     expect(rsvpError('full')).toEqual({ status: 409, error: 'full' });
     expect(rsvpError('rate_limited')).toEqual({ status: 429, error: 'rate_limited' });
     expect(rsvpError('not_found')).toEqual({ status: 404, error: 'not_found' });
+    expect(rsvpError('poll_closed')).toEqual({ status: 409, error: 'poll_closed' });
+    expect(rsvpError('no such option')).toEqual({ status: 400, error: 'invalid_request' });
     expect(rsvpError('boom').status).toBe(500);
+  });
+});
+
+describe('parseVoteDatesRequest', () => {
+  const ids = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'];
+  const ok = { action: 'vote_dates', token: TOKEN, currentWorks: true, optionIds: ids, name: 'Ana' };
+
+  it('accepts a complete vote, with or without a secret', () => {
+    expect(parseVoteDatesRequest(ok)).toEqual({
+      token: TOKEN, currentWorks: true, optionIds: ids, name: 'Ana', secret: null,
+    });
+    expect(parseVoteDatesRequest({ ...ok, secret: 'x'.repeat(32) })?.secret).toBe('x'.repeat(32));
+    expect(parseVoteDatesRequest({ ...ok, secret: 'x' })?.secret).toBeNull();
+  });
+
+  it('lets the name be empty (the database decides) and trims it', () => {
+    expect(parseVoteDatesRequest({ ...ok, name: '' })?.name).toBe('');
+    expect(parseVoteDatesRequest({ ...ok, name: ' Ana ' })?.name).toBe('Ana');
+    expect(parseVoteDatesRequest({ ...ok, optionIds: [] })?.optionIds).toEqual([]);
+  });
+
+  it('refuses a short token, too many or malformed options, a non-boolean, a long name', () => {
+    expect(parseVoteDatesRequest({ ...ok, token: 'short' })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, optionIds: [...ids, ids[0], ids[1]] })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, optionIds: ['nope'] })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, optionIds: 'x' })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, currentWorks: 'yes' })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, name: 'x'.repeat(81) })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, name: 7 })).toBeNull();
+    expect(parseVoteDatesRequest({ ...ok, action: 'rsvp' })).toBeNull();
+    expect(parseVoteDatesRequest(null)).toBeNull();
   });
 });
 

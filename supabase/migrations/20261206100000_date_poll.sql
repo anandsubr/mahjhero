@@ -21,6 +21,9 @@
  *   4. offer_event_dates, vote_event_dates, event_date_poll
  *   5. choosing: event_date_moves, date_move_emails, choose_event_date,
  *      due_date_move_emails, mark_date_move_email_sent
+ *   6. guests on the public night page: date_poll_night (internal),
+ *      event_date_poll_public, vote_event_dates_public (service role only,
+ *      called by the mahj-night function)
  */
 
 -- ---------------------------------------------------------------------------
@@ -437,3 +440,197 @@ revoke execute on function public.due_date_move_emails() from public, anon, auth
 grant  execute on function public.due_date_move_emails() to service_role;
 revoke execute on function public.mark_date_move_email_sent(bigint) from public, anon, authenticated;
 grant  execute on function public.mark_date_move_email_sent(bigint) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 6. Guests vote on the public night page
+-- ---------------------------------------------------------------------------
+
+-- date_poll_night: internal. The night a public link points at, resolved as
+-- event_page resolves it: the group holding this link token that has a Mahj
+-- Night, that night (earliest first), refused when the link is switched off
+-- unless the viewer is that group's active host or co-host. Returns the
+-- event id, or null.
+create function public.date_poll_night(token text, viewer uuid)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  c public.clubs%rowtype;
+  e uuid;
+begin
+  if token is null or length(token) < 20 then
+    return null;
+  end if;
+  select * into c from public.clubs cl
+   where cl.link_token = token
+     and exists (select 1 from public.events ev
+                  where ev.club_id = cl.id and ev.event_type = 'mahj_night');
+  if not found then
+    return null;
+  end if;
+  select ev.id into e from public.events ev
+   where ev.club_id = c.id and ev.event_type = 'mahj_night'
+   order by ev.starts_at limit 1;
+  if e is null then
+    return null;
+  end if;
+  if not c.link_enabled and not (
+       viewer is not null and exists (
+         select 1 from public.club_members m
+          where m.club_id = c.id and m.profile_id = viewer and m.status = 'active'
+            and m.role in ('host', 'co_organizer'))) then
+    return null;
+  end if;
+  return e;
+end;
+$$;
+
+revoke execute on function public.date_poll_night(text, uuid)
+  from public, anon, authenticated;
+
+-- event_date_poll_public: the poll for the public night page, or null (no
+-- such night, link off, no open poll). An active member of the night's group
+-- sees their own ticks; a guest sees the ticks held by vote_secret. Counts
+-- only: voter names never leave the database.
+create function public.event_date_poll_public(
+  token       text,
+  vote_secret text,
+  viewer      uuid
+) returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  e      uuid := public.date_poll_night(token, viewer);
+  member boolean;
+begin
+  if e is null then
+    return null;
+  end if;
+  member := viewer is not null and exists (
+    select 1 from public.events ev
+      join public.club_members m on m.club_id = ev.club_id
+     where ev.id = e and m.profile_id = viewer and m.status = 'active');
+  if member then
+    return public.date_poll_json(e, viewer, null);
+  end if;
+  return public.date_poll_json(
+    e, null,
+    case when vote_secret is not null and length(vote_secret) >= 20
+         then vote_secret end);
+end;
+$$;
+
+-- vote_event_dates_public: a guest (or a signed-in member) ticks the dates
+-- that work for them. Returns {"secret": ...}: the guest's vote secret (the
+-- browser keeps it to change the vote later), or null for a member.
+create function public.vote_event_dates_public(
+  token         text,
+  current_works boolean,
+  option_ids    uuid[],
+  voter_name    text,
+  vote_secret   text,
+  viewer        uuid,
+  client_ip     text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  e          uuid := public.date_poll_night(token, viewer);
+  ev         record;
+  ip         text := coalesce(nullif(trim(client_ip), ''), 'unknown');
+  clean_name text := trim(coalesce(voter_name, ''));
+  wanted     uuid[];
+  member     boolean;
+  secret     text;
+  stored     text;
+begin
+  if e is null then
+    raise exception 'not_found';
+  end if;
+  select id, club_id into ev from public.events where id = e for update;
+
+  -- Same limits as submit_rsvp, on the same log.
+  if (select count(*) from public.rsvp_attempts a
+       where a.club_id = ev.club_id and a.client_ip = ip
+         and a.attempted_at > now() - interval '1 hour') >= 20
+     or (select count(*) from public.rsvp_attempts a
+          where a.club_id = ev.club_id and a.attempted_at > now() - interval '1 hour') >= 300 then
+    raise exception 'rate_limited';
+  end if;
+  insert into public.rsvp_attempts (club_id, client_ip) values (ev.club_id, ip);
+
+  if not public.date_poll_open(ev.id) then
+    raise exception 'poll_closed';
+  end if;
+
+  select coalesce(array_agg(distinct x), '{}') into wanted
+    from unnest(coalesce(option_ids, '{}')) as x;
+  if (select count(*) from public.event_date_options o
+       where o.event_id = ev.id and o.id = any (wanted))
+     <> coalesce(array_length(wanted, 1), 0) then
+    raise exception 'no such option';
+  end if;
+
+  member := viewer is not null and exists (
+    select 1 from public.club_members m
+     where m.club_id = ev.club_id and m.profile_id = viewer and m.status = 'active');
+
+  if member then
+    delete from public.event_date_votes
+     where event_id = ev.id and voter_profile_id = viewer;
+    if coalesce(current_works, false) then
+      insert into public.event_date_votes (event_id, option_id, voter_profile_id)
+      values (ev.id, null, viewer);
+    end if;
+    insert into public.event_date_votes (event_id, option_id, voter_profile_id)
+    select ev.id, x, viewer from unnest(wanted) as x;
+    return jsonb_build_object('secret', null);
+  end if;
+
+  -- A guest. A secret that already holds ticks on this game is theirs.
+  if vote_secret is not null and length(vote_secret) >= 20 then
+    select v.voter_secret, v.voter_name into secret, stored
+      from public.event_date_votes v
+     where v.event_id = ev.id and v.voter_secret = vote_secret
+     limit 1;
+  end if;
+  if secret is null then
+    secret := rtrim(translate(encode(extensions.gen_random_bytes(24), 'base64'), '+/', '-_'), '=');
+  else
+    delete from public.event_date_votes
+     where event_id = ev.id and voter_secret = secret;
+  end if;
+
+  if coalesce(current_works, false) or coalesce(array_length(wanted, 1), 0) > 0 then
+    if clean_name = '' then
+      clean_name := coalesce(stored, '');
+    end if;
+    if length(clean_name) not between 1 and 80 then
+      raise exception 'invalid_name' using errcode = '22023';
+    end if;
+    if coalesce(current_works, false) then
+      insert into public.event_date_votes (event_id, option_id, voter_secret, voter_name)
+      values (ev.id, null, secret, clean_name);
+    end if;
+    insert into public.event_date_votes (event_id, option_id, voter_secret, voter_name)
+    select ev.id, x, secret, clean_name from unnest(wanted) as x;
+  end if;
+  return jsonb_build_object('secret', secret);
+end;
+$$;
+
+revoke execute on function public.event_date_poll_public(text, text, uuid)
+  from public, anon, authenticated;
+grant  execute on function public.event_date_poll_public(text, text, uuid) to service_role;
+revoke execute on function public.vote_event_dates_public(
+  text, boolean, uuid[], text, text, uuid, text) from public, anon, authenticated;
+grant  execute on function public.vote_event_dates_public(
+  text, boolean, uuid[], text, text, uuid, text) to service_role;
