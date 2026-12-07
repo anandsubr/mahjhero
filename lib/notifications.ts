@@ -298,7 +298,7 @@ export function describeNotification(
       const now = startsAt ? `Now ${formatEventWhen(startsAt, row.club_timezone)}. ` : '';
       return {
         headline: `${title} has moved`,
-        detail: `${now}Your seat is still yours.`,
+        detail: `${now}Your booking stands.`,
         href: href(row),
       };
     }

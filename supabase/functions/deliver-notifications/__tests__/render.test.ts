@@ -204,7 +204,7 @@ describe('renderMessage', () => {
     });
     const message = renderMessage(r, APP);
     expect(message.subject).toBe('Tuesday night has moved');
-    expect(message.text).toContain('Now Sunday, December 13 at 7:00 PM. Your seat is still yours.');
+    expect(message.text).toContain('Now Sunday, December 13 at 7:00 PM. Your booking stands.');
     expect(message.text).toContain("Can't make the new date? Open the game and tap Can't make it?");
     expect(message.text).toContain(`${APP}/clubs/${r.club_id}/events/${r.event_id}`);
   });

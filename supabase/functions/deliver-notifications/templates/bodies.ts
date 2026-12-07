@@ -430,7 +430,7 @@ export function bodyFor(
         subject: `${title} has moved`,
         headline: `${title} has moved`,
         paragraphs: [
-          `${when ? `Now ${when}.` : 'It has a new date.'} Your seat is still yours.`,
+          `${when ? `Now ${when}.` : 'It has a new date.'} Your booking stands.`,
           "Can't make the new date? Open the game and tap Can't make it?",
         ],
         cta: { label: 'See the game', url },
