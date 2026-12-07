@@ -1482,6 +1482,201 @@ test.describe('signed in', () => {
         }
       });
 
+      // Batch 4b-2 date poll. Options and votes go in through the service
+      // role (the RPCs need an auth.uid()); the poll lives on the seeded
+      // game, which is in 2099, so every option is "in the future" to the
+      // database's real clock too. Guest votes stand in for the tally.
+      async function seedDatePoll(admin: ReturnType<typeof fixtureAdminClient>, eventId: string) {
+        const { data: options, error } = await admin
+          .from('event_date_options')
+          .insert([
+            { event_id: eventId, starts_at: '2099-09-10T23:00:00Z' },
+            { event_id: eventId, starts_at: '2099-09-12T23:00:00Z' },
+          ])
+          .select('id, starts_at')
+          .order('starts_at');
+        if (error || !options) throw error ?? new Error('options insert failed');
+        const { error: votesError } = await admin.from('event_date_votes').insert([
+          { event_id: eventId, option_id: options[0].id, voter_name: 'Guest one', voter_secret: 'visual-secret-one-aaaaaaaaaa' },
+          { event_id: eventId, option_id: options[0].id, voter_name: 'Guest two', voter_secret: 'visual-secret-two-aaaaaaaaaa' },
+          { event_id: eventId, option_id: options[1].id, voter_name: 'Guest two', voter_secret: 'visual-secret-two-aaaaaaaaaa' },
+          { event_id: eventId, option_id: null, voter_name: 'Guest three', voter_secret: 'visual-secret-three-aaaaaaaaa' },
+        ]);
+        if (votesError) throw votesError;
+      }
+
+      async function clearDatePoll(admin: ReturnType<typeof fixtureAdminClient>, eventId: string) {
+        await admin.from('event_date_votes').delete().eq('event_id', eventId);
+        await admin.from('event_date_options').delete().eq('event_id', eventId);
+      }
+
+      // A plain member sees "Which dates work for you?" with their own ticks.
+      test(`event detail with a date poll (member) at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const { error } = await admin
+          .from('club_members')
+          .update({ role: 'member' })
+          .eq('club_id', seeded.clubId)
+          .eq('profile_id', userId);
+        if (error) throw error;
+        try {
+          await seedDatePoll(admin, seeded.eventId);
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          await expect(page.getByText('Which dates work for you?')).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Save my dates' })).toBeVisible();
+          await captureScreen(page, vp, `event-detail-date-poll-member-${vp.name}.png`, SEAT_AVATAR_MASK);
+        } finally {
+          await clearDatePoll(admin, seeded.eventId);
+          await admin
+            .from('club_members')
+            .update({ role: 'host' })
+            .eq('club_id', seeded.clubId)
+            .eq('profile_id', userId);
+        }
+      });
+
+      // The organizer sees the tally with Move to / Keep on each date.
+      test(`event detail with a date poll (host) at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        try {
+          await seedDatePoll(admin, seeded.eventId);
+          await page.setViewportSize({ width: vp.width, height: vp.height });
+          await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+          await expect(page.getByText('Which dates work for you?')).toBeVisible();
+          await expect(page.getByRole('button', { name: /^Move to / }).first()).toBeVisible();
+          await expect(page.getByRole('button', { name: /^Keep / }).first()).toBeVisible();
+          await captureScreen(page, vp, `event-detail-date-poll-host-${vp.name}.png`, SEAT_AVATAR_MASK);
+        } finally {
+          await clearDatePoll(admin, seeded.eventId);
+        }
+      });
+
+      // The sheet the organizer opens from "Offer other dates".
+      test(`offer other dates sheet at ${vp.name}`, async ({ page }) => {
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/clubs/${seeded.clubId}/events/${seeded.eventId}`);
+        await page.getByRole('button', { name: 'Offer other dates' }).click();
+        await expect(page.getByText('Your current date stays as the first choice.')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Start the poll' })).toBeVisible();
+        await captureScreen(page, vp, `offer-other-dates-${vp.name}.png`, SEAT_AVATAR_MASK);
+      });
+
+      // Batch 4b-2 Mix tables: a game of its own so the suggestion has one
+      // best answer. Table 1 holds Alice and Cora (booked together),
+      // Bea and Dina; Table 2 holds Ella and Fay. Only Table 1 has
+      // experienced players, so the single smallest fix is Bea (the one
+      // experienced player not tied to a friend) moving to Table 2.
+      test(`mix tables sheet at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const { data: base, error: baseError } = await admin
+          .from('events')
+          .select('venue_id')
+          .eq('id', seeded.eventId)
+          .single();
+        if (baseError || !base) throw baseError ?? new Error('event read failed');
+        const { data: event, error: eventError } = await admin
+          .from('events')
+          .insert({
+            club_id: seeded.clubId,
+            title: 'Mix night mahjong',
+            venue_id: base.venue_id,
+            notes: '',
+            starts_at: '2026-08-23T20:00:00Z',
+            ends_at: '2026-08-23T23:00:00Z',
+            created_by: userId,
+          })
+          .select('id')
+          .single();
+        if (eventError || !event) throw eventError ?? new Error('event insert failed');
+        const { data: tables, error: tablesError } = await admin
+          .from('event_tables')
+          .insert([
+            { event_id: event.id, club_id: seeded.clubId, label: 'Table 1', position: 1, skill_tier: 'mixed' },
+            { event_id: event.id, club_id: seeded.clubId, label: 'Table 2', position: 2, skill_tier: 'mixed' },
+          ])
+          .select('id, label');
+        if (tablesError || !tables) throw tablesError ?? new Error('tables insert failed');
+        const tableId = (label: string) => tables.find((t) => t.label === label)!.id;
+
+        const seat = async (
+          name: string,
+          label: string,
+          skill: 'beginner' | 'intermediate' | 'advanced',
+          table: string,
+          groupId: string | null,
+        ): Promise<string> => {
+          const { data, error } = await admin.auth.admin.createUser({
+            email: `mix-${label}-${userId.slice(0, 8)}@example.com`,
+            email_confirm: true,
+          });
+          if (error || !data.user) throw error ?? new Error('createUser failed');
+          const { error: profileError } = await admin
+            .from('profiles')
+            .update({ display_name: name, skill_level: skill })
+            .eq('id', data.user.id);
+          if (profileError) throw profileError;
+          const { error: memberError } = await admin
+            .from('club_members')
+            .insert({ club_id: seeded.clubId, profile_id: data.user.id, role: 'member' });
+          if (memberError) throw memberError;
+          let group = groupId;
+          if (!group) {
+            const { data: created, error: groupError } = await admin
+              .from('booking_groups')
+              .insert({
+                event_id: event.id,
+                club_id: seeded.clubId,
+                created_by: data.user.id,
+                preferred_table_id: null,
+                status: 'confirmed',
+                waitlisted_at: null,
+              })
+              .select('id')
+              .single();
+            if (groupError || !created) throw groupError ?? new Error('group insert failed');
+            group = created.id;
+          }
+          const { error: bookingError } = await admin.from('bookings').insert({
+            group_id: group,
+            event_id: event.id,
+            club_id: seeded.clubId,
+            event_table_id: tableId(table),
+            profile_id: data.user.id,
+            booked_by: data.user.id,
+            status: 'confirmed',
+          });
+          if (bookingError) throw bookingError;
+          return group!;
+        };
+
+        const aliceGroup = await seat('Alice Brandt', 'alice', 'advanced', 'Table 1', null);
+        await seat('Cora Mills', 'cora', 'beginner', 'Table 1', aliceGroup);
+        await seat('Bea Okafor', 'bea', 'intermediate', 'Table 1', null);
+        await seat('Dina Reyes', 'dina', 'beginner', 'Table 1', null);
+        await seat('Ella Park', 'ella', 'beginner', 'Table 2', null);
+        await seat('Fay Novak', 'fay', 'beginner', 'Table 2', null);
+
+        // The suggestion's tie-breaks (and the order of names inside a table)
+        // come from Math.random, so pin it to a fixed sequence for this page.
+        await page.addInitScript(() => {
+          let state = 7;
+          Math.random = () => {
+            state = (state * 1664525 + 1013904223) % 4294967296;
+            return state / 4294967296;
+          };
+        });
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/clubs/${seeded.clubId}/events/${event.id}`);
+        await page.getByRole('button', { name: 'Mix tables', exact: true }).click();
+        const sheet = page.getByTestId('mix-tables-sheet');
+        await expect(sheet.getByText('moved', { exact: true })).toHaveCount(1);
+        await expect(sheet.getByText('Bea Okafor')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Use this seating' })).toBeEnabled();
+        await expect(page.getByRole('button', { name: 'Shuffle again' })).toBeVisible();
+        await captureScreen(page, vp, `mix-tables-${vp.name}.png`, SEAT_AVATAR_MASK);
+      });
+
       // Tonight's warm-up (v3): the tile row is the answer. Before the game
       // starts a tap only marks your pick (an ink ring), and the answer
       // waits for the start. On a phone the seven tiles wrap 4 + 3.
@@ -1941,6 +2136,65 @@ test.describe('signed in', () => {
       await page.goto('/nights/new');
       await expect(page.getByText('Jade Garden')).toBeVisible();
       await captureScreen(page, vp, `host-a-mahj-night-${vp.name}.png`);
+    });
+  }
+
+  for (const vp of WIDTHS) {
+    // The public night page with a date poll (batch 4b-2). The page is served
+    // by the mahj-night edge function, which the visual stack does not run, so
+    // its GET is answered here with a fixed page (a signed-in non-member is
+    // 'public' tier to the server, so the voter is asked for a name).
+    test(`night page with a date poll at ${vp.name}`, async ({ page }) => {
+      await page.route('**/functions/v1/mahj-night**', async (route) => {
+        const cors = {
+          'access-control-allow-origin': '*',
+          'access-control-allow-headers': '*',
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+        };
+        if (route.request().method() === 'OPTIONS') {
+          await route.fulfill({ status: 204, headers: cors });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          headers: { ...cors, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            page: {
+              tier: 'public',
+              title: 'Saturday Mahj Night',
+              host_first_name: 'Wei',
+              starts_at: '2099-09-12T23:00:00Z',
+              ends_at: '2099-09-13T02:00:00Z',
+              timezone: 'America/New_York',
+              area: 'Brookline',
+              status: 'published',
+              theme_id: null,
+              beginners_welcome: true,
+              tables: 2,
+              seats: 8,
+              going_count: 3,
+              money_norm: 'none',
+              money_note: '',
+              table_counts: [2, 1],
+              table_capacities: [4, 4],
+              my_rsvp: null,
+              date_poll: {
+                options: [
+                  { id: null, starts_at: '2099-09-12T23:00:00Z', count: 1, mine: false },
+                  { id: '11111111-1111-4111-8111-111111111111', starts_at: '2099-09-13T23:00:00Z', count: 2, mine: false },
+                  { id: '22222222-2222-4222-8222-222222222222', starts_at: '2099-09-19T23:00:00Z', count: 0, mine: false },
+                ],
+              },
+            },
+          }),
+        });
+      });
+      await page.clock.setFixedTime(new Date('2026-08-22T16:00:00Z'));
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/e/visual-night-token-aaaaaaaaaaaaaaaa');
+      await expect(page.getByText('Which dates work for you?')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Save my dates' })).toBeVisible();
+      await captureScreen(page, vp, `night-date-poll-${vp.name}.png`);
     });
   }
 });
