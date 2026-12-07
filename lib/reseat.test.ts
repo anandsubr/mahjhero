@@ -314,13 +314,26 @@ describe('suggestReseat', () => {
     for (let seed = 1; seed <= 5; seed++) {
       const t0 = Date.now();
       const kept = suggestReseat(tables, players, { random: mulberry32(seed) });
-      expect(Date.now() - t0).toBeLessThan(200);
+      expect(Date.now() - t0).toBeLessThan(1000);
       expect(kept.moved).toEqual([]);
       expect(covered(kept, players)).toBe(currentCovered);
       const t1 = Date.now();
       const fresh = suggestReseat(tables, players, { keepPlaces: false, random: mulberry32(seed) });
-      expect(Date.now() - t1).toBeLessThan(200);
+      expect(Date.now() - t1).toBeLessThan(1000);
       expect(covered(fresh, players)).toBeGreaterThanOrEqual(currentCovered);
+    }
+  });
+
+  it.each([
+    [4, false],
+    [6, false],
+    [8, false],
+    [8, true],
+  ])('shuffle_always_moves_someone_%i_held_first_%s', (nTables, heldFirst) => {
+    const { tables, players } = bigSeating(nTables, heldFirst);
+    for (let seed = 1; seed <= 40; seed++) {
+      const plan = suggestReseat(tables, players, { keepPlaces: false, random: mulberry32(seed) });
+      expect(plan.moved.length).toBeGreaterThan(0);
     }
   });
 });

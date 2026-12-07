@@ -95,7 +95,7 @@ export function suggestReseat(
   const choice: number[] = [];
   const active = rooms.map((r, i) => i).filter((i) => rooms[i] > 0);
   const perfectSpread = active.length === 0 || players.length % active.length === 0 ? 0 : 1;
-  const perfectCovered = Math.min(tables.length, expUnits);
+  const perfectCovered = Math.min(active.length, expUnits);
 
   let best: { score: Score; choice: number[] } | null = null;
   let ties = 0;
@@ -110,13 +110,19 @@ export function suggestReseat(
     const covered = expAt.filter((n) => n > 0).length;
     const spread = active.length === 0 ? 0 : Math.max(...active.map((i) => used[i])) - Math.min(...active.map((i) => used[i]));
     const score = { covered, spread, moved: movedSoFar };
+    let accepted = false;
     if (!best || better(score, best.score, keepPlaces)) {
       best = { score, choice: [...choice] };
       ties = 1;
+      accepted = true;
     } else if (!better(best.score, score, keepPlaces)) {
       ties++; // equal rank: keep each tied optimum with equal probability
-      if (random() * ties < 1) best = { score, choice: [...choice] };
+      if (random() * ties < 1) {
+        best = { score, choice: [...choice] };
+        accepted = true;
+      }
     }
+    if (!accepted) return; // a rejected leaf never ends the search
     const top = best.score;
     if (top.covered === perfectCovered && top.spread <= perfectSpread && (!keepPlaces || top.moved === 0)) {
       done = true;
