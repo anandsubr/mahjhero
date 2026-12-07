@@ -19,6 +19,8 @@ import CueCardDrawer, { CueCardsRow } from '../../../../../components/CueCardDra
 import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
 import HostTurnCard from '../../../../../components/game/HostTurnCard';
+import DatePollCard from '../../../../../components/game/DatePollCard';
+import OfferDatesSheet from '../../../../../components/game/OfferDatesSheet';
 import StandingSeatRow from '../../../../../components/game/StandingSeatRow';
 import { ActionBar } from '../../../../../components/GameForm';
 import WarmUpCard from '../../../../../components/WarmUpCard';
@@ -111,6 +113,13 @@ import {
   fetchHostRotation,
   type RotationEntry,
 } from '../../../../../lib/host-rotation';
+import {
+  chooseEventDate,
+  fetchDatePoll,
+  offerEventDates,
+  voteEventDates,
+  type DatePoll,
+} from '../../../../../lib/date-poll';
 import {
   claimStandingSeat,
   fetchStandingSeats,
@@ -279,6 +288,9 @@ export default function EventScreen() {
   const [standingSeats, setStandingSeats] = useState<StandingSeats | null>(null);
   const [standingWaitlisted, setStandingWaitlisted] = useState(0);
   const [rosterFailed, setRosterFailed] = useState(false);
+  // The game's open date poll (batch 4b-2); null when none or unreadable.
+  const [datePoll, setDatePoll] = useState<DatePoll | null>(null);
+  const [offerDatesOpen, setOfferDatesOpen] = useState(false);
 
   // Whether BringSomeoneSheet is open. There used to be a per-table entry
   // point too (see the git history around this file, and TableCard's own
@@ -430,6 +442,10 @@ export default function EventScreen() {
       : [null, null];
     setRotation(loadedRotation ?? []);
     setHostAskTarget(loadedAskTarget);
+
+    // A failed read shows nothing rather than an error banner.
+    const loadedPoll = loadedEvent ? await fetchDatePoll(loadedEvent.id) : null;
+    setDatePoll(loadedPoll === 'error' ? null : loadedPoll);
 
     const loadedSeries = loadedEvent?.series_id ? await fetchSeries(loadedEvent.series_id) : null;
     setSeries(loadedSeries);
@@ -649,6 +665,20 @@ export default function EventScreen() {
 
   async function onAnswerHostTurn(accept: boolean) {
     await run(() => answerHostTurn(event!.id, accept));
+  }
+
+  async function onOfferDates(options: { date: string; time: string }[]) {
+    setBusy(true);
+    setError(null);
+    const result = await offerEventDates(event!.id, options);
+    setBusy(false);
+    if (result.error) {
+      setOfferDatesOpen(false);
+      setError(result.error);
+      return;
+    }
+    setOfferDatesOpen(false);
+    await load();
   }
 
   async function onAssignHostAsk(profileId: string) {
@@ -1366,6 +1396,44 @@ export default function EventScreen() {
           rotation={rotation}
           onAnswer={(accept) => void onAnswerHostTurn(accept)}
           onAssign={(profileId) => void onAssignHostAsk(profileId)}
+          busy={busy}
+        />
+      ) : null}
+
+      {isOrganizer && canBook && !datePoll ? (
+        <View style={styles.chips}>
+          <Button
+            variant="ghost"
+            big={false}
+            disabled={busy}
+            onPress={() => setOfferDatesOpen(true)}
+            accessibilityLabel="Offer other dates"
+          >
+            Offer other dates
+          </Button>
+        </View>
+      ) : null}
+
+      {datePoll && canBook ? (
+        <DatePollCard
+          poll={datePoll}
+          timezone={club.timezone}
+          mode={isOrganizer ? 'host' : 'voter'}
+          onSave={(currentWorks, optionIds) =>
+            void run(() => voteEventDates(event.id, currentWorks, optionIds))
+          }
+          onChoose={(optionId) => void run(() => chooseEventDate(event.id, optionId))}
+          busy={busy}
+        />
+      ) : null}
+
+      {isOrganizer ? (
+        <OfferDatesSheet
+          visible={offerDatesOpen}
+          timezone={club.timezone}
+          currentStartsAt={event.starts_at}
+          onSubmit={(options) => void onOfferDates(options)}
+          onClose={() => setOfferDatesOpen(false)}
           busy={busy}
         />
       ) : null}

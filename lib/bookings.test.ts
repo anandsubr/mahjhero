@@ -459,6 +459,15 @@ describe('BOOKING_REFUSALS (self-audit against the migrations)', () => {
     'unrecognized stage: %':
       'only reachable from an internal, non-granted function (announce_table_fourth)',
 
+    // --- Date poll (batch 4b-2): lib/date-poll.ts's datePollErrorMessage owns
+    // these, pinned by lib/date-poll.test.ts. ---
+    poll_open: 'raised by offer_event_dates — mapped by lib/date-poll.ts, not this module’s',
+    invalid_options: 'raised by offer_event_dates — mapped by lib/date-poll.ts, not this module’s',
+    poll_closed: 'raised by vote_event_dates/choose_event_date — mapped by lib/date-poll.ts, not this module’s',
+    too_many_moves: 'raised by choose_event_date — mapped by lib/date-poll.ts, not this module’s',
+    'no such option':
+      'raised by vote_event_dates/choose_event_date for a stale option id; falls back to the generic message',
+
     // --- Category 2: lib/events.ts's own functions, mapped by its own
     // RPC_ERROR_MESSAGES (lib/events.ts) and pinned by lib/events.test.ts. ---
     "a cancelled event's tables cannot be edited":
