@@ -200,7 +200,7 @@ describe('describeNotification', () => {
       }),
     );
     expect(result.headline).toBe('Thursday Mahjong has moved');
-    expect(result.detail).toMatch(/^Now Sun 13 Dec, 7:00 pm\. Your seat is still yours\.$/);
+    expect(result.detail).toMatch(/^Now Sun 13 Dec, 7:00 pm\. Your booking stands\.$/);
     expect(result.href).toBe('/clubs/club-1/events/event-1');
   });
 
