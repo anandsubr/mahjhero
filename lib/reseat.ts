@@ -14,10 +14,13 @@ export type ReseatPlan = {
   enoughExperienced: boolean; // false when experienced units < tables
 };
 
-type Unit = { players: ReseatPlayer[]; size: number; experienced: boolean; homeTableId: string };
+type Unit = { players: ReseatPlayer[]; size: number; experienced: boolean; home: string };
+
+const NODE_CAP = 200_000;
 
 const isExperienced = (p: ReseatPlayer) => p.skill === 'intermediate' || p.skill === 'advanced';
 
+/** Players sharing a groupId. A unit's home is its first member's table. */
 function buildUnits(players: ReseatPlayer[]): Unit[] {
   const byGroup = new Map<string, ReseatPlayer[]>();
   for (const p of players) byGroup.set(p.groupId, [...(byGroup.get(p.groupId) ?? []), p]);
@@ -25,22 +28,8 @@ function buildUnits(players: ReseatPlayer[]): Unit[] {
     players: members,
     size: members.length,
     experienced: members.some(isExperienced),
-    homeTableId: members[0].tableId,
+    home: members[0].tableId,
   }));
-}
-
-/** Spread `total` over the tables as evenly as room allows: fill the smallest first, never above room. */
-function targetSizes(total: number, rooms: number[]): number[] {
-  const targets = rooms.map(() => 0);
-  for (let left = total; left > 0; left--) {
-    let best = -1;
-    rooms.forEach((room, i) => {
-      if (targets[i] < room && (best < 0 || targets[i] < targets[best])) best = i;
-    });
-    if (best < 0) break;
-    targets[best]++;
-  }
-  return targets;
 }
 
 function shuffled<T>(items: T[], random: () => number): T[] {
@@ -52,7 +41,7 @@ function shuffled<T>(items: T[], random: () => number): T[] {
   return out;
 }
 
-/** The current seating, unchanged (used when no valid arrangement exists). */
+/** The current seating, unchanged (only when no valid assignment exists). Seated players only. */
 function currentPlan(tables: ReseatTable[], players: ReseatPlayer[], enough: boolean): ReseatPlan {
   return {
     tables: tables.map((t) => ({
@@ -64,15 +53,27 @@ function currentPlan(tables: ReseatTable[], players: ReseatPlayer[], enough: boo
   };
 }
 
+type Score = { covered: number; spread: number; moved: number };
+
+/** True when `a` ranks strictly better than `b`: more covered, then smaller spread, then fewer moved. */
+function better(a: Score, b: Score, useMoved: boolean): boolean {
+  if (a.covered !== b.covered) return a.covered > b.covered;
+  if (a.spread !== b.spread) return a.spread < b.spread;
+  return useMoved && a.moved < b.moved;
+}
+
 /**
  * Suggest a new seating. A unit is everyone sharing a `groupId` (booked
- * together); units are never split. Rules:
- * - one experienced unit (intermediate or advanced member) per table when
- *   there are enough of them, otherwise `enoughExperienced` is false;
- * - table sizes as even as room (`capacity - held`) and unit sizes allow;
- * - with `keepPlaces` (default) people stay put where that doesn't break the
- *   rules above; with `keepPlaces: false` it is a fresh shuffle.
- * If no arrangement fits, the current seating is returned with `moved: []`.
+ * together); units are never split and a table never gets more than its room
+ * (`capacity - held`). Callers pass only seated players, whose `tableId` is
+ * one of `tables`. Among all valid assignments the search picks, in order:
+ *  1. the most tables holding an experienced unit (intermediate or advanced);
+ *  2. the smallest difference between the fullest and emptiest table;
+ *  3. with `keepPlaces` (default), the fewest players moved.
+ * Remaining ties are broken with `random`, so `keepPlaces: false` ("Shuffle
+ * again") varies. The search is capped (about 200k nodes) and returns the best
+ * found. If no valid assignment exists, the current seating comes back with
+ * `moved: []`.
  */
 export function suggestReseat(
   tables: ReseatTable[],
@@ -81,60 +82,80 @@ export function suggestReseat(
 ): ReseatPlan {
   const keepPlaces = opts.keepPlaces ?? true;
   const random = opts.random ?? Math.random;
-  const units = buildUnits(players);
-  const enough = units.filter((u) => u.experienced).length >= tables.length;
+  const units = shuffled(buildUnits(players), random).sort((a, b) => b.size - a.size);
+  const expUnits = units.filter((u) => u.experienced).length;
+  const enough = expUnits >= tables.length;
 
   const rooms = tables.map((t) => Math.max(0, t.capacity - t.held));
-  const targets = targetSizes(players.length, rooms);
+  const homeIdx = units.map((u) => tables.findIndex((t) => t.id === u.home));
   const used = tables.map(() => 0);
-  const seated: Unit[][] = tables.map(() => []);
-  const unplaced = new Set(units);
+  const expAt = tables.map(() => 0);
+  const choice: number[] = [];
+  const perfectSpread = players.length % tables.length === 0 ? 0 : 1;
+  const perfectCovered = Math.min(tables.length, expUnits);
 
-  const place = (unit: Unit, i: number) => {
-    seated[i].push(unit);
-    used[i] += unit.size;
-    unplaced.delete(unit);
-  };
-  const pick = <T>(items: T[]): T => items[Math.floor(random() * items.length)];
+  let best: { score: Score; choice: number[] } | null = null;
+  let ties = 0;
+  let nodes = 0;
+  let movedSoFar = 0;
+  let done = false;
 
-  // Pass 1: an experienced unit for each table.
-  tables.forEach((t, i) => {
-    if (seated[i].some((u) => u.experienced)) return;
-    const candidates = [...unplaced].filter((u) => u.experienced);
-    const fitsTarget = candidates.filter((u) => used[i] + u.size <= targets[i]);
-    const fitsRoom = candidates.filter((u) => used[i] + u.size <= rooms[i]);
-    const pool = fitsTarget.length > 0 ? fitsTarget : fitsRoom;
-    if (pool.length === 0) return;
-    const here = keepPlaces ? pool.filter((u) => u.homeTableId === t.id) : [];
-    place(here.length > 0 ? here[0] : pick(pool), i);
-  });
+  // Experienced units still to place after index k, for the coverage bound.
+  const expLeft = units.map((_, k) => units.slice(k).filter((u) => u.experienced).length);
 
-  // Pass 2: the rest, largest first.
-  const rest = shuffled([...unplaced], random).sort((a, b) => b.size - a.size);
-  for (const unit of rest) {
-    const home = tables.findIndex((t) => t.id === unit.homeTableId);
-    let chosen = -1;
-    if (keepPlaces && home >= 0 && used[home] + unit.size <= targets[home]) chosen = home;
-    if (chosen < 0) {
-      const slack = (i: number) => targets[i] - used[i];
-      const under = tables.map((_, i) => i).filter((i) => used[i] + unit.size <= targets[i]);
-      const byRoom = tables.map((_, i) => i).filter((i) => used[i] + unit.size <= rooms[i]);
-      const pool = under.length > 0 ? under : byRoom;
-      if (pool.length === 0) return currentPlan(tables, players, enough);
-      // Furthest under target (for the by-room fallback: the emptiest relative to target).
-      const best = Math.max(...pool.map(slack));
-      chosen = pick(pool.filter((i) => slack(i) === best));
+  const leaf = () => {
+    const covered = expAt.filter((n) => n > 0).length;
+    const spread = Math.max(...used) - Math.min(...used);
+    const score = { covered, spread, moved: movedSoFar };
+    if (!best || better(score, best.score, keepPlaces)) {
+      best = { score, choice: [...choice] };
+      ties = 1;
+    } else if (!better(best.score, score, keepPlaces)) {
+      ties++; // equal rank: keep each tied optimum with equal probability
+      if (random() * ties < 1) best = { score, choice: [...choice] };
     }
-    place(unit, chosen);
-  }
+    const top = best.score;
+    if (top.covered === perfectCovered && top.spread <= perfectSpread && (!keepPlaces || top.moved === 0)) {
+      done = true;
+    }
+  };
 
+  const search = (k: number) => {
+    if (done || nodes++ > NODE_CAP) return;
+    if (k === units.length) return leaf();
+    const covered = expAt.filter((n) => n > 0).length;
+    if (best && covered + Math.min(expLeft[k], tables.length) < best.score.covered) return;
+    const unit = units[k];
+    const order = shuffled(tables.map((_, i) => i), random).sort((a, b) => used[a] - used[b]);
+    for (const i of order) {
+      if (used[i] + unit.size > rooms[i]) continue;
+      const moves = keepPlaces && homeIdx[k] !== i ? unit.size : 0;
+      if (best && keepPlaces && best.score.covered === perfectCovered && best.score.spread <= perfectSpread && movedSoFar + moves >= best.score.moved) continue;
+      used[i] += unit.size;
+      if (unit.experienced) expAt[i]++;
+      movedSoFar += moves;
+      choice.push(i);
+      search(k + 1);
+      choice.pop();
+      movedSoFar -= moves;
+      if (unit.experienced) expAt[i]--;
+      used[i] -= unit.size;
+    }
+  };
+  search(0);
+
+  if (!best) return currentPlan(tables, players, enough);
+  const picked: number[] = (best as { choice: number[] }).choice;
+  const seated: string[][] = tables.map(() => []);
   const resultTable = new Map<string, string>();
-  seated.forEach((list, i) => list.forEach((u) => u.players.forEach((p) => resultTable.set(p.bookingId, tables[i].id))));
+  units.forEach((u, k) =>
+    u.players.forEach((p) => {
+      seated[picked[k]].push(p.bookingId);
+      resultTable.set(p.bookingId, tables[picked[k]].id);
+    }),
+  );
   return {
-    tables: tables.map((t, i) => ({
-      tableId: t.id,
-      bookingIds: seated[i].flatMap((u) => u.players.map((p) => p.bookingId)),
-    })),
+    tables: tables.map((t, i) => ({ tableId: t.id, bookingIds: seated[i] })),
     moved: players.filter((p) => resultTable.get(p.bookingId) !== p.tableId).map((p) => p.bookingId),
     enoughExperienced: enough,
   };

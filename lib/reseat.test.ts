@@ -163,4 +163,114 @@ describe('suggestReseat', () => {
       if (plan.moved.length > 0) for (const set of byGroup.values()) expect(set.size).toBe(1);
     }
   });
+
+  const covered = (plan: ReturnType<typeof suggestReseat>, players: ReseatPlayer[]) =>
+    plan.tables.filter((t) =>
+      t.bookingIds.some((id) => {
+        const s = players.find((p) => p.bookingId === id)!.skill;
+        return s === 'intermediate' || s === 'advanced';
+      }),
+    ).length;
+
+  it('counterexample_b_is_balanced_with_one_move', () => {
+    const tables = [table('A'), table('B'), table('C')];
+    const players = [
+      player('z1', 'A', 'beginner', 'Z'),
+      player('z2', 'A', 'beginner', 'Z'),
+      player('z3', 'A', 'beginner', 'Z'),
+      player('e', 'B', 'advanced', 'e'),
+      player('e1', 'C', 'advanced', 'E'),
+      player('e2', 'C', 'intermediate', 'E'),
+      player('b', 'C', 'beginner', 'b'),
+    ];
+    for (let seed = 1; seed <= 200; seed++) {
+      const plan = suggestReseat(tables, players, { random: mulberry32(seed) });
+      expect(sizes(plan).sort()).toEqual([2, 2, 3]);
+      expect(covered(plan, players)).toBe(2);
+      expect(plan.moved).toEqual(['b']);
+    }
+  });
+
+  it('covers_three_tables_when_possible_with_uneven_rooms', () => {
+    const tables = [table('T0', 3), table('T1', 3), table('T2', 4), table('T3', 4)];
+    const players = [
+      player('a1', 'T0', 'beginner', 'a'),
+      player('a2', 'T0', 'beginner', 'a'),
+      player('a3', 'T0', 'beginner', 'a'),
+      player('p1', 'T3', 'advanced', 'p'),
+      player('p2', 'T3', 'beginner', 'p'),
+      player('s', 'T1', 'advanced', 's'),
+      player('c1', 'T2', 'beginner', 'c'),
+      player('c2', 'T2', 'beginner', 'c'),
+      player('c3', 'T2', 'beginner', 'c'),
+      player('q1', 'T3', 'intermediate', 'q'),
+      player('q2', 'T3', 'beginner', 'q'),
+    ];
+    for (let seed = 1; seed <= 100; seed++) {
+      for (const keepPlaces of [true, false]) {
+        const plan = suggestReseat(tables, players, { keepPlaces, random: mulberry32(seed) });
+        expect(covered(plan, players)).toBe(3);
+      }
+    }
+  });
+
+  it('matches_brute_force_optimum_on_valid_current_seatings', () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const rnd = mulberry32(seed + 1000);
+      const nTables = 2 + Math.floor(rnd() * 3);
+      const tables = Array.from({ length: nTables }, (_, i) => table(`T${i}`, 4, Math.floor(rnd() * 2)));
+      const rooms = tables.map((t) => t.capacity - t.held);
+      const skills: (SkillLevel | null)[] = ['beginner', 'intermediate', 'advanced', null];
+      const players: ReseatPlayer[] = [];
+      let g = 0;
+      tables.forEach((t, ti) => {
+        let left = rooms[ti];
+        while (left > 0 && players.length < 14 && rnd() < 0.8) {
+          const size = Math.min(left, 1 + Math.floor(rnd() * 3));
+          g++;
+          for (let k = 0; k < size; k++) {
+            players.push(player(`p${players.length}`, t.id, skills[Math.floor(rnd() * 4)], `g${g}`));
+          }
+          left -= size;
+        }
+      });
+      if (players.length === 0) continue;
+      const groups = [...new Set(players.map((p) => p.groupId))].map((id) => players.filter((p) => p.groupId === id));
+      if (groups.length > 8) continue;
+      const score = (assign: number[]) => {
+        const used = tables.map(() => 0);
+        const exp = tables.map(() => false);
+        groups.forEach((m, k) => {
+          used[assign[k]] += m.length;
+          if (m.some((p) => p.skill === 'intermediate' || p.skill === 'advanced')) exp[assign[k]] = true;
+        });
+        if (used.some((u, i) => u > rooms[i])) return null;
+        return { cov: exp.filter(Boolean).length, spread: Math.max(...used) - Math.min(...used) };
+      };
+      let opt = { cov: -1, spread: 99 };
+      const walk = (k: number, assign: number[]) => {
+        if (k === groups.length) {
+          const s = score(assign);
+          if (s && (s.cov > opt.cov || (s.cov === opt.cov && s.spread < opt.spread))) opt = s;
+          return;
+        }
+        for (let i = 0; i < nTables; i++) walk(k + 1, [...assign, i]);
+      };
+      walk(0, []);
+      const current = score(groups.map((m) => tables.findIndex((t) => t.id === m[0].tableId)))!;
+      for (const keepPlaces of [true, false]) {
+        const plan = suggestReseat(tables, players, { keepPlaces, random: mulberry32(seed) });
+        const placed = plan.tables.flatMap((t) => t.bookingIds).sort();
+        expect(placed).toEqual(players.map((p) => p.bookingId).sort());
+        plan.tables.forEach((t, i) => expect(t.bookingIds.length).toBeLessThanOrEqual(rooms[i]));
+        for (const m of groups) expect(new Set(m.map((p) => tableOf(plan, p.bookingId))).size).toBe(1);
+        expect(covered(plan, players)).toBe(opt.cov);
+        const counts = sizes(plan);
+        expect(Math.max(...counts) - Math.min(...counts)).toBe(opt.spread);
+        if (keepPlaces && current.cov === opt.cov && current.spread === opt.spread) {
+          expect(plan.moved).toEqual([]);
+        }
+      }
+    }
+  });
 });
