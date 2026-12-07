@@ -79,8 +79,9 @@ export type EventPage = {
   keep_playing?: boolean;
   /** First names of guests who asked for a regular game, in the order they asked. */
   wants_more_names?: string[];
-  /** The night's warm-up puzzle (batch 4a); the answer only once it starts. */
+  /** The open date poll, if the host offered other dates (batch 4b-2). */
   date_poll?: DatePoll | null;
+  /** The night's warm-up puzzle (batch 4a); the answer only once it starts. */
   warm_up?: WarmUp | null;
 };
 

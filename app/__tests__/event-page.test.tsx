@@ -436,6 +436,26 @@ describe('the date poll', () => {
     expect(screen.getAllByLabelText('Your name')).toHaveLength(1);
   });
 
+  it('forgets a stale vote secret on invalid_name and asks for a name, keeping the ticks', async () => {
+    loadVoteSecret.mockResolvedValue('v'.repeat(32));
+    fetchEventPage.mockResolvedValue({ page: withPoll(PUBLIC), error: null });
+    voteDatesAsGuest.mockResolvedValueOnce({ error: 'Add your name.' });
+    voteDatesAsGuest.mockResolvedValueOnce({ secret: 'w'.repeat(32) });
+    render(<EventPageScreen />);
+    await vote('');
+    await waitFor(() => expect(saveVoteSecret).toHaveBeenCalledWith(params.token, ''));
+    // Now the card asks for a name (poll card + RSVP form), and the tick stays.
+    await waitFor(() => expect(screen.getAllByLabelText('Your name')).toHaveLength(2));
+    expect(screen.getAllByRole('checkbox', { name: /pm$/ })[0].getAttribute('aria-checked')).toBe('true');
+    fireEvent.change(screen.getAllByLabelText('Your name')[0], { target: { value: 'Ada' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save my dates' }));
+    await waitFor(() =>
+      expect(voteDatesAsGuest).toHaveBeenLastCalledWith(
+        expect.objectContaining({ name: 'Ada', secret: null }),
+      ),
+    );
+  });
+
   it('uses the RSVP name for a guest and asks for none', async () => {
     fetchEventPage.mockResolvedValue({ page: withPoll(GUEST), error: null });
     voteDatesAsGuest.mockResolvedValue({ secret: 'v'.repeat(32) });

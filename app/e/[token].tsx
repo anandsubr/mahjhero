@@ -154,6 +154,12 @@ export default function EventPageScreen() {
     setVoteBusy(false);
     if ('error' in result) {
       setVoteError(result.error);
+      // A saved secret the server no longer knows (e.g. everything was
+      // unticked earlier) counts as a new voter: forget it and ask for a name.
+      if (result.error === 'Add your name.' && voteSecret) {
+        await saveVoteSecret(token, '');
+        setVoteSecret(null);
+      }
       if (result.error === datePollErrorMessage('poll_closed')) await load(secret);
       return;
     }
