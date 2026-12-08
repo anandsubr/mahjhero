@@ -325,8 +325,15 @@ test.describe('marketing shots: new to mahjong', () => {
     await expect(card.getByText('How much have you played?')).toBeVisible();
     await card.getByText("I'm new", { exact: true }).click();
     await settle(page);
-    await scrollTo(page, '[data-testid="rsvp-form"]', 16);
+    await scrollTo(page, '[data-testid="rsvp-form"]', 40);
     await settle(page);
-    await page.screenshot({ path: path.join(OUT, 'rsvp.png') });
+    // Start 10px above the card, in the gap under the "Beginners welcome" row,
+    // so no line of text is cut at the top edge.
+    const box = (await card.boundingBox())!;
+    const top = Math.max(0, box.y - 10);
+    await page.screenshot({
+      path: path.join(OUT, 'rsvp.png'),
+      clip: { x: 0, y: top, width: 390, height: 844 - top },
+    });
   });
 });

@@ -10,7 +10,7 @@ const PAGE = readFileSync(join(__dirname, '..', 'new-to-mahjong', 'index.html'),
 const SHARE = PAGE.match(/<div class="share"[\s\S]*?<p class="share-status"[^>]*><\/p>/)![0];
 const LINK = 'https://mahjhero.com/?src=new_to_mahjong_share';
 
-const flush = () => new Promise((r) => setTimeout(r, 0));
+const flush = () => new Promise((r) => setTimeout(r, 80));
 const button = () => document.querySelector<HTMLButtonElement>('[data-share]')!;
 const status = () => document.getElementById('share-status')!;
 
@@ -50,6 +50,31 @@ describe('share.js', () => {
     button().click();
     await flush();
     expect(status().textContent).toBe(`Copy this link: ${LINK}`);
+  });
+
+  it('falls back to copying when the share sheet fails for a reason other than closing it', async () => {
+    const writeText = vi.fn(async () => {});
+    setUp({ share: vi.fn(async () => { throw new DOMException('no', 'NotAllowedError'); }), clipboard: { writeText } });
+    button().click();
+    await flush();
+    expect(writeText).toHaveBeenCalledWith(LINK);
+    expect(status().textContent).toBe('Link copied. Paste it into a message to your friend.');
+  });
+
+  it('says nothing when the share sheet is just closed (AbortError)', async () => {
+    const writeText = vi.fn(async () => {});
+    setUp({ share: vi.fn(async () => { throw new DOMException('closed', 'AbortError'); }), clipboard: { writeText } });
+    button().click();
+    await flush();
+    expect(writeText).not.toHaveBeenCalled();
+    expect(status().textContent).toBe('');
+  });
+
+  it('shows the button only once the script has run', () => {
+    document.body.innerHTML = SHARE;
+    expect(button().hidden).toBe(true);
+    setUp({ share: undefined, clipboard: undefined });
+    expect(button().hidden).toBe(false);
   });
 
   it('uses a role="status" element', () => {
