@@ -204,6 +204,17 @@ describe('describeNotification', () => {
     expect(result.href).toBe('/clubs/club-1/events/event-1');
   });
 
+  it("game_recap: points at the game, names the group, and says nothing about ranks", () => {
+    const result = describeNotification(
+      row({ kind: 'game_recap', club_name: 'Thursday Group', payload: {} }),
+    );
+    expect(result).toEqual({
+      headline: 'Your game recap',
+      detail: "Thursday Group: who won and what's next.",
+      href: '/clubs/club-1/events/event-1',
+    });
+  });
+
   it('booking_cancelled_by_member', () => {
     const result = describeNotification(row({ kind: 'booking_cancelled_by_member', actor_name: 'Ben' }));
     expect(result.headline).toBe('A seat opened up');
