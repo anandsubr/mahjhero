@@ -330,9 +330,9 @@ describe('markNotificationsRead', () => {
 
 describe('describeNotification: kinds this build does not know', () => {
   // Shipped iOS builds can't be updated over the air, so the server sends kinds
-  // (season_recap, ...) added after the build. They must not throw.
+  // added after the build. They must not throw.
   it('falls back to a generic card instead of throwing', () => {
-    const unknown = row({ kind: 'season_recap' as unknown as NotificationRow['kind'] });
+    const unknown = row({ kind: 'some_future_kind' as unknown as NotificationRow['kind'] });
     expect(() => describeNotification(unknown)).not.toThrow();
     expect(describeNotification(unknown)).toEqual({
       headline: 'Update',
