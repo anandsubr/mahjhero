@@ -67,12 +67,42 @@ On the game's screen, after the game facts, once the morning-after time has pass
 
 `clubs.recaps_enabled boolean not null default true`, organizer-only setter `set_club_recaps_enabled`, a toggle in Group settings next to "Warm-up puzzle": "Game recaps — The morning after each game, players see who won and what's next." Off hides the card and stops new alerts.
 
-## 4c-2 design (season recap) — outline, planned after 4c-1
+## 4c-2 design (season recap)
 
-- **When:** Dec 21, Mar 20, Jun 21, Sep 22, plus one send in the first week of April before the new card (copy says "new card season", never "NMJL").
-- **What:** games played, number of different winners, new members, most-hosted member (ties: list both), up to 4 photos.
-- **Where (my call):** an in-app alert plus an email to active members (quarterly, so not noisy), a card on the group's page for 2 weeks, and a shareable image from the same generator.
-- **How:** a pg_cron job calling a scheduled function, as the night follow-up does.
+Written 2026-12-07 after 4c-1 shipped; the user said "Start 4c-2" and earlier "go on my picks". The first send is the fall recap on **Dec 21, 2026**, so this must be on prod before then.
+
+### When and what period
+
+- **Season recaps** go out at **9am, group's local time**, on Mar 20, Jun 21, Sep 22 and Dec 21, and cover the season that just ended, from the previous boundary up to this one. Their labels name the season that ended, with the year it ended in: Dec 21 → "Fall 2026", Mar 20 → "Winter 2027", Jun 21 → "Spring 2027", Sep 22 → "Summer 2027". **(my call)**
+- **The year recap** goes out at 9am local on **April 1** and covers the 12 months before it. Its heading is "Your year of mahj" with the line "Before the new card comes out". It never mentions NMJL. **(my call: the brief says "the week before the new card, early April" with the same contents; a 12-month window is the only one that isn't a near-copy of the Mar 20 recap.)**
+- **A send window of 2 days.** If the job misses 9am, it still sends within the window. After that it skips, so nothing is back-filled on deploy.
+- **Which groups:** only `kind = 'group'` groups with recaps on (the 4c-1 switch) and at least one published game that ended in the period. A group with no games gets nothing.
+
+### What it shows (a snapshot, frozen at send time)
+
+- Games played, e.g. "12 games played" or "1 game played". This counts published games of any type that ended in the period.
+- Number of different winners, e.g. "5 different winners" or "1 winner". The line is omitted when no rounds were recorded.
+- New members, e.g. "3 new members" or "1 new member". These are active members who joined in the period. The line is omitted at 0.
+- Most hosted, e.g. "Most hosted: Bea (4)", or on a tie "Most hosted: Bea and Kiki (3 each)" with at most 2 names. It counts `events.host_id`, which is set by rotating hosts. The line is omitted when no game in the period had a host set. This is the one count the brief asks for. There are no ranks or leaderboards beyond it.
+- Up to 4 photos, newest first, taken from game-thread images and group photos added in the period.
+
+### Delivery
+
+- **The alert and email go to every active member of the group,** whether or not they played. New outbox kind `season_recap`, handled by the normal deliver-notifications path, so each member gets an email and an in-app alert. **(my call: the user's in-app-only pick was about the weekly game recap. This one comes four or five times a year.)**
+  - Alert headline: "Your fall recap", "Your winter recap", "Your spring recap" or "Your summer recap"; for the year recap, "Your year of mahj".
+  - Alert detail: "<Group>: <N> games, <M> different winners." With no winners: "<Group>: <N> games."
+  - The email uses the same text. Its button, "See the recap", goes to the group's Games tab.
+- **Card:** at the top of the group's Games tab, for 14 days after the send. Linen & Jade, not themed.
+  - Heading "<Label> recap", e.g. "Fall 2026 recap". For the year recap: "Your year of mahj", then "Before the new card comes out".
+  - The stat lines above.
+  - A 2×2 photo grid.
+  - A secondary "Share recap" button.
+- **Share image:** 1080×1920, in the group's theme, made by the same generator. It shows the label, the group name, the stat lines and up to 4 photos. It opens only with a one-hour key scoped to that recap.
+- **Setting:** the 4c-1 switch now covers both recaps. Its label changes from "Game recaps" to "Recaps", with the help text "After each game and at the end of each season, members see a recap."
+
+### Access
+
+Active members of the group only. Nothing is granted to anon. The image functions are service-role only. Keys are scoped to one recap: night and game key checks must also ignore season keys.
 
 ## Left to the builder
 
