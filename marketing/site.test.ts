@@ -162,6 +162,13 @@ describe('marketing pages', () => {
     expect(locs).toEqual(want);
   });
 
+  it('site.css keeps [hidden] hidden, so a hidden .btn-secondary stays hidden without JavaScript', () => {
+    const css = read('assets/site.css');
+    expect(css).toMatch(/\[hidden\]\s*\{[^}]*display:\s*none\s*!important/);
+    // The rule that would otherwise override the user-agent [hidden] style.
+    expect(css).toMatch(/\.btn-secondary\b[^{]*\{[^}]*display:\s*inline-flex/);
+  });
+
   it('vercel.json uses clean URLs with trailing slashes', () => {
     expect(JSON.parse(read('vercel.json'))).toEqual({ cleanUrls: true, trailingSlash: true });
   });

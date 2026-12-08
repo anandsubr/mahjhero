@@ -61,6 +61,8 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 .wordmark { font-family: var(--font-heading); font-size: 26px; line-height: 1; color: var(--color-text); text-decoration: none; }
 .wordmark span { color: var(--color-accent-700); }
 
+[hidden] { display: none !important; }
+
 /* Buttons. The header CTA is the page's one terracotta-filled button. */
 .btn-primary, .btn-secondary {
   display: inline-flex; align-items: center; justify-content: center;
