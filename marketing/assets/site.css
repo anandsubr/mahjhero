@@ -61,6 +61,8 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 .wordmark { font-family: var(--font-heading); font-size: 26px; line-height: 1; color: var(--color-text); text-decoration: none; }
 .wordmark span { color: var(--color-accent-700); }
 
+[hidden] { display: none !important; }
+
 /* Buttons. The header CTA is the page's one terracotta-filled button. */
 .btn-primary, .btn-secondary {
   display: inline-flex; align-items: center; justify-content: center;
@@ -145,6 +147,37 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 /* FAQ */
 .faq h2 { font-size: 26px; }
 
+/* How hosting works: numbered steps with app screenshots */
+.page.how { max-width: 900px; }
+.how .steps { list-style: none; padding: 0; margin: 40px 0 0; display: grid; gap: 48px; }
+.how .step { display: grid; gap: 20px; align-items: start; margin: 0; }
+.how .step h2 { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+.step-num { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--color-accent-2-200); color: var(--color-accent-2-800); font-family: var(--font-body); font-weight: 700; font-size: 20px; line-height: 1; }
+.step-shot { margin: 0; justify-self: center; width: min(100%, 300px); }
+.step-shot img { display: block; width: 100%; height: auto; border-radius: 28px; border: 1px solid var(--color-neutral-300); box-shadow: var(--shadow-md); }
+.how .cta-band { margin-top: 56px; padding-top: 40px; border-top: 1px solid var(--color-divider); }
+.how .cta-band h2 { margin-top: 0; }
+
+/* Hosting-tips sign-up */
+.tips { margin-top: 48px; padding: 24px; background: var(--color-surface); border-radius: 24px; }
+.page .tips h2 { margin: 0 0 16px; }
+.signup-label { display: block; font-weight: 600; font-size: 16px; margin-bottom: 8px; }
+.signup-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.signup-input { flex: 1 1 240px; min-height: 48px; padding: 10px 16px; border: 1px solid var(--color-neutral-500); border-radius: 14px; background: var(--color-neutral-100); color: var(--color-text); font-family: var(--font-body); font-size: 18px; }
+.signup-input:focus-visible { outline: 3px solid var(--color-accent-2-600); outline-offset: 2px; }
+.signup .btn-secondary { cursor: pointer; }
+.signup .btn-secondary:disabled { opacity: .6; cursor: default; }
+.signup-trap { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.tips .fine { font-size: 16px; color: var(--color-neutral-700); margin: 12px 0 0; }
+.signup-status { margin: 12px 0 0; font-weight: 600; }
+.signup-status:empty { margin: 0; }
+button.btn-secondary { cursor: pointer; }
+.share-status { margin: 8px 0 0; font-weight: 600; }
+.share-status:empty { margin: 0; }
+/* Answers for a form post without JavaScript: the redirect targets one of these. */
+.signup-note { display: none; margin: 12px 0 0; font-weight: 600; }
+.signup-note:target { display: block; }
+
 @media (min-width: 860px) {
   .hero-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); }
   .blocks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -152,7 +185,22 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 
 @media (min-width: 720px) {
   .wrap { padding-inline: 32px; }
+  .how .step { grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; }
   .season-strip { padding-inline: max(32px, calc((100% - var(--content-max)) / 2 + 32px)); }
   .site-header-inner { padding-block: 16px; }
   .site-footer-inner { flex-direction: row; justify-content: space-between; align-items: center; }
 }
+
+/* Themes page */
+.page.themes { max-width: 900px; }
+.theme-cards { display: grid; gap: 24px; margin-top: 32px; }
+.theme-card { background: var(--color-neutral-100); border: 1px solid var(--color-neutral-300); border-radius: 24px; padding: 18px; }
+.theme-card figure { margin: 0; }
+.theme-card img { display: block; width: 100%; height: auto; border-radius: 16px; }
+.theme-card figcaption { font-size: 16px; color: var(--color-neutral-700); margin-top: 8px; }
+.page .theme-card h2 { margin: 16px 0 8px; font-size: 26px; }
+.theme-card p { margin: 0; }
+.cue-note { margin-top: 32px; }
+.themes .cta-band { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--color-divider); }
+.themes .cta-band h2 { margin-top: 0; }
+@media (min-width: 720px) { .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }

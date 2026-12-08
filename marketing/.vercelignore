@@ -1,2 +1,6 @@
 site.test.ts
 _chrome.html
+api/*.test.ts
+assets/*.test.ts
+guides/_template
+guides/README.md
