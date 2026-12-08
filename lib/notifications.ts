@@ -124,8 +124,19 @@ function payloadText(row: NotificationRow, key: string): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function unhandledKind(kind: never): never {
-  throw new Error(`describeNotification: unhandled kind: ${String(kind)}`);
+/**
+ * A kind this build doesn't know. Installed iOS builds can't be updated over
+ * the air, so the server will keep sending kinds added after a build shipped;
+ * the Alerts screen must show something generic rather than throw.
+ *
+ * The `never` parameter keeps the compile-time exhaustiveness check: a kind
+ * added to OutboxKind without a case above fails `tsc` here.
+ */
+function unknownKind(
+  row: NotificationRow,
+  _kind: never,
+): { headline: string; detail: string; href: string } {
+  return { headline: 'Update', detail: row.club_name ?? '', href: '/alerts' };
 }
 
 /** "Fall 2026" becomes "Your fall recap"; the year recap keeps its own label. */
@@ -340,6 +351,6 @@ export function describeNotification(
     }
 
     default:
-      return unhandledKind(row.kind);
+      return unknownKind(row, row.kind);
   }
 }
