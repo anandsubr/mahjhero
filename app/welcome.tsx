@@ -124,10 +124,10 @@ export default function Welcome() {
       <View style={styles.actions}>
         <Button
           block
-          onPress={() => router.push('/sign-in')}
-          accessibilityLabel="Get started"
+          onPress={() => router.push('/nights/new?src=welcome')}
+          accessibilityLabel="Host a Mahj Night"
         >
-          Get started
+          Host a Mahj Night
         </Button>
         <Button
           variant="secondary"
