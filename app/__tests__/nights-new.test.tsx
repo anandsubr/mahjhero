@@ -103,7 +103,9 @@ describe('Host a Mahj Night', () => {
   it('sends a signed-out visitor to sign in', () => {
     SESSION.session = null;
     render(<NewMahjNightScreen />);
-    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe('/sign-in');
+    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
+      '/sign-in?next=%2Fnights%2Fnew',
+    );
     expect(track).not.toHaveBeenCalled();
   });
 
@@ -114,6 +116,21 @@ describe('Host a Mahj Night', () => {
     expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
       '/sign-in?next=%2Fnights%2Fnew%3Fsrc%3Dhome_hero',
     );
+  });
+
+  it('keeps next=/nights/new when the source is junk', () => {
+    SESSION.session = null;
+    PARAMS.src = '<script>';
+    render(<NewMahjNightScreen />);
+    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
+      '/sign-in?next=%2Fnights%2Fnew',
+    );
+  });
+
+  it('re-resolves the source at submit time', async () => {
+    render(<NewMahjNightScreen />);
+    rememberSrc('late_tag');
+    expect((await submit()).source).toBe('late_tag');
   });
 
   async function submit() {

@@ -81,3 +81,6 @@ export function safeReturnPath(next: unknown): string | null {
   if (/[\\\s]|\/\//.test(next)) return null;
   return next;
 }
+
+/** sessionStorage key carrying the post-sign-in destination across a web OAuth redirect. */
+export const NEXT_KEY = 'mahjhero.next';

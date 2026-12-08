@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import Screen from '../../components/Screen';
 import { useSession } from '../../lib/session';
+import { NEXT_KEY, safeReturnPath } from '../../lib/start';
 import { colors, space, type } from '../../lib/theme';
 
 /**
@@ -40,16 +41,35 @@ import { colors, space, type } from '../../lib/theme';
  */
 const SETTLE_MS = 1500;
 
+/** The destination sign-in parked before the OAuth redirect (web), re-validated. */
+function peekNext(): string | null {
+  try {
+    return safeReturnPath(sessionStorage.getItem(NEXT_KEY));
+  } catch {
+    return null;
+  }
+}
+
 export default function AuthCallback() {
   const { session, loading } = useSession();
   const [settled, setSettled] = useState(false);
+  // Read once (render may run twice); cleared as soon as the session lands.
+  const [next] = useState(peekNext);
+  useEffect(() => {
+    if (!session) return;
+    try {
+      sessionStorage.removeItem(NEXT_KEY);
+    } catch {
+      // ignore
+    }
+  }, [session]);
 
   useEffect(() => {
     const timer = setTimeout(() => setSettled(true), SETTLE_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  if (session) return <Redirect href="/" />;
+  if (session) return <Redirect href={(next ?? '/') as never} />;
 
   if (!loading && settled) {
     return <Redirect href="/sign-in" />;

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
+const PARAMS: { next?: string } = {};
 const push = vi.fn();
 const replace = vi.fn();
 const back = vi.fn();
@@ -11,7 +12,7 @@ let canGoBackResult = true;
 const canGoBack = vi.fn(() => canGoBackResult);
 
 vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => ({}),
+  useLocalSearchParams: () => PARAMS,
   Redirect: ({ href }: { href: string }) => (
     <div data-testid="redirect" data-href={href} />
   ),
@@ -353,6 +354,28 @@ describe('sign-in screen', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Continue with Apple' }));
     });
     expect(signInWithProvider).toHaveBeenCalledWith('apple');
+  });
+
+  it('parks a valid next in sessionStorage before a provider sign-in', async () => {
+    sessionStorage.clear();
+    PARAMS.next = '/nights/new?src=home_hero';
+    render(<SignIn />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    });
+    expect(sessionStorage.getItem('mahjhero.next')).toBe('/nights/new?src=home_hero');
+    delete PARAMS.next;
+  });
+
+  it('does not park an unsafe next', async () => {
+    sessionStorage.clear();
+    PARAMS.next = 'https://evil.example';
+    render(<SignIn />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }));
+    });
+    expect(sessionStorage.getItem('mahjhero.next')).toBeNull();
+    delete PARAMS.next;
   });
 
   it('shows the legal line with Terms and Privacy Policy links', () => {

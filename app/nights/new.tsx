@@ -50,7 +50,10 @@ export default function NewMahjNightScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ src?: string | string[] }>();
   const querySrc = readSrc(params.src);
-  const [src] = useState(() => querySrc ?? recallSrc());
+  // The tag may arrive (or be recalled) after first render, so it is
+  // re-resolved wherever it is used rather than frozen in state.
+  const currentSrc = () => readSrc(params.src) ?? recallSrc();
+  const src = currentSrc();
   const [today] = useState(() => dateToDateString(new Date()));
   const [name, setName] = useState('');
   const [date, setDate] = useState(today);
@@ -93,7 +96,7 @@ export default function NewMahjNightScreen() {
     if (!signedIn || started.current) return;
     started.current = true;
     try {
-      track('create_started', { src: src ?? 'direct' });
+      track('create_started', { src: currentSrc() ?? 'direct' });
     } catch {
       // Analytics must never get in the way of hosting.
     }
@@ -108,8 +111,8 @@ export default function NewMahjNightScreen() {
   }
   if (!session) {
     // Keep the source tag through sign-in (sign-in honours ?next=).
-    const next = querySrc ? `/nights/new?src=${querySrc}` : null;
-    return <Redirect href={(next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in') as never} />;
+    const next = querySrc ? `/nights/new?src=${querySrc}` : '/nights/new';
+    return <Redirect href={`/sign-in?next=${encodeURIComponent(next)}` as never} />;
   }
 
   const canCreate = address.trim().length > 0;
@@ -136,7 +139,7 @@ export default function NewMahjNightScreen() {
       sets,
       money,
       moneyNote,
-      source: src,
+      source: currentSrc(),
     });
     setSaving(false);
     if (createError || !data) {
@@ -321,7 +324,7 @@ export default function NewMahjNightScreen() {
           <ToggleRow
             icon={null}
             title="Beginners welcome"
-            helper="Shows Beginners welcome on the invite. The seating plan puts someone who can teach at each table."
+            helper="Shows Beginners welcome on the invite. The seating plan spreads new players out and puts someone experienced at each table when it can."
             value={beginners}
             onValueChange={setBeginners}
           />
