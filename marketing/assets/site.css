@@ -169,6 +169,9 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 .tips .fine { font-size: 16px; color: var(--color-neutral-700); margin: 12px 0 0; }
 .signup-status { margin: 12px 0 0; font-weight: 600; }
 .signup-status:empty { margin: 0; }
+button.btn-secondary { cursor: pointer; }
+.share-status { margin: 8px 0 0; font-weight: 600; }
+.share-status:empty { margin: 0; }
 /* Answers for a form post without JavaScript: the redirect targets one of these. */
 .signup-note { display: none; margin: 12px 0 0; font-weight: 600; }
 .signup-note:target { display: block; }

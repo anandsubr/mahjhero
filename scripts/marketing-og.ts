@@ -9,7 +9,7 @@
  * node_modules/@expo-google-fonts) are inlined as data URLs, so the render
  * needs no network and never falls back to Georgia.
  *
- * Writes marketing/assets/og/{home,holiday,faq,how-hosting,sparrows,privacy,terms}.png.
+ * Writes marketing/assets/og/{home,holiday,faq,how-hosting,new-to-mahjong,sparrows,privacy,terms}.png.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -65,6 +65,15 @@ const CARDS: Card[] = [
     art: 'bea.webp',
     fit: 'contain',
     plate: '#fcf3e1',
+  },
+  {
+    file: 'new-to-mahjong',
+    eyebrow: 'New to mahjong',
+    title: 'New to mahjong? Start at a Mahj Night',
+    line: 'No app to RSVP. Beginners welcome. A practice round with open hands.',
+    art: 'kiki.webp',
+    fit: 'contain',
+    plate: '#fdf4e1',
   },
   {
     file: 'sparrows',

@@ -287,3 +287,46 @@ test.describe('marketing shots: how hosting works', () => {
     await page.screenshot({ path: path.join(OUT, 'night.png') });
   });
 });
+
+test.describe('marketing shots: new to mahjong', () => {
+  test('rsvp: the signed-out RSVP card, "I\'m new" picked', async ({ page }) => {
+    test.skip(!process.env.MARKETING_SHOTS);
+    // A guest has no session: the host only creates the night.
+    const session = await mintSession(`marketing-${Date.now()}@example.com`);
+    const host: Host = { userId: session.user_id, accessToken: session.access_token };
+    await adminClient().from('profiles').update({ display_name: HOST_NAME }).eq('id', host.userId);
+    const night = await createNight(host);
+    await page.route('**/functions/v1/mahj-night**', async (route) => {
+      const cors = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+      };
+      if (route.request().method() === 'OPTIONS') {
+        await route.fulfill({ status: 204, headers: cors });
+        return;
+      }
+      const token = new URL(route.request().url()).searchParams.get('token') ?? '';
+      const { data, error } = await adminClient().rpc('event_page', { token, secret: null, viewer: null });
+      if (error || !data) {
+        await route.fulfill({ status: error ? 500 : 404, headers: cors, body: '{}' });
+        return;
+      }
+      const shaped = { ...shapePage(data as Record<string, unknown>), warm_up: null, date_poll: null };
+      await route.fulfill({
+        status: 200,
+        headers: { ...cors, 'content-type': 'application/json' },
+        body: JSON.stringify({ page: shaped }),
+      });
+    });
+    await page.goto(`/e/${night.token}`);
+    const card = page.getByTestId('rsvp-form');
+    await expect(card).toBeVisible();
+    await expect(card.getByText('How much have you played?')).toBeVisible();
+    await card.getByText("I'm new", { exact: true }).click();
+    await settle(page);
+    await scrollTo(page, '[data-testid="rsvp-form"]', 16);
+    await settle(page);
+    await page.screenshot({ path: path.join(OUT, 'rsvp.png') });
+  });
+});

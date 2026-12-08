@@ -12,6 +12,7 @@ export const PAGES = [
   'index.html',
   'guides/holiday-mahj-night/index.html',
   'faq/index.html',
+  'new-to-mahjong/index.html',
   'how-hosting-works/index.html',
   'privacy/index.html',
   'terms/index.html',
