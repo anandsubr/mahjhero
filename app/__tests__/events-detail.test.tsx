@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -190,6 +190,21 @@ vi.mock('../../lib/puzzles', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/puzzles')>();
   return { ...actual, fetchWarmUp: vi.fn(async () => null) };
 });
+
+// The game recap (batch 4c-1). The photo helpers pull in native pickers.
+vi.mock('../../lib/attachments', () => ({ getSignedUrls: async () => ({}) }));
+vi.mock('../../lib/club-media', () => ({ getMediaUrls: async () => ({}) }));
+const fetchGameRecap = vi.fn();
+vi.mock('../../lib/game-recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/game-recap')>()),
+  fetchGameRecap: (...args: unknown[]) => fetchGameRecap(...args),
+  recapPhotoUrl: async () => null,
+}));
+const fetchGameRecapKey = vi.fn();
+vi.mock('../../lib/recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/recap')>()),
+  fetchGameRecapKey: (...args: unknown[]) => fetchGameRecapKey(...args),
+}));
 
 import EventScreen from '../clubs/[id]/events/[eventId]/index';
 
@@ -381,6 +396,8 @@ beforeEach(() => {
     loading: false,
   });
   fetchClub.mockResolvedValue(CLUB);
+  fetchGameRecap.mockResolvedValue(null);
+  fetchGameRecapKey.mockResolvedValue(null);
   fetchHostRotation.mockResolvedValue([]);
   fetchHostAskTarget.mockResolvedValue(null);
   fetchStandingSeats.mockResolvedValue({ holders: [], limit: 4 });
@@ -2821,5 +2838,114 @@ describe('Standing seats', () => {
     render(<EventScreen />);
     await screen.findByText('Thursday Mahjong');
     expect(screen.queryByRole('button', { name: /Hold my seat/ })).toBeNull();
+  });
+});
+
+describe('game recap (batch 4c-1)', () => {
+  const PAST = {
+    ...EVENT,
+    starts_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    ends_at: new Date(Date.now() - 2 * 86_400_000 + 3 * 3_600_000).toISOString(),
+  };
+  const RECAP = {
+    eventId: 'event-1',
+    clubId: 'club-1',
+    timezone: 'America/New_York',
+    milestones: ["The group's 10th game!"],
+    winners: [{ name: 'Priya', wins: 2 }],
+    photo: null,
+    nextGame: null,
+  };
+
+  it('shows the recap card after the facts on a finished group game', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValue(RECAP);
+    render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    expect(screen.getByText('Priya · 2 wins')).toBeTruthy();
+    expect(fetchGameRecap).toHaveBeenCalledWith('event-1');
+  });
+
+  it('shows nothing when there is no recap or it fails to load', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValue('error');
+    render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalled());
+    expect(screen.queryByText('Game recap')).toBeNull();
+  });
+
+  it('keeps the recap showing when a reload fails to read it', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValueOnce(RECAP).mockResolvedValue('error');
+    const { rerender } = render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    // A fresh session object (token refresh) re-runs the load effect.
+    useSessionMock.mockReturnValue({
+      session: { user: { id: 'test-user' } },
+      loading: false,
+    });
+    rerender(<EventScreen />);
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByText('Game recap')).toBeTruthy();
+    expect(screen.getByText('Priya · 2 wins')).toBeTruthy();
+  });
+
+  it('drops the recap when a reload says there is none', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValueOnce(RECAP).mockResolvedValue(null);
+    const { rerender } = render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    useSessionMock.mockReturnValue({
+      session: { user: { id: 'test-user' } },
+      loading: false,
+    });
+    rerender(<EventScreen />);
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('Game recap')).toBeNull());
+  });
+
+  it("never shows game A's recap on game B when A's read lands late", async () => {
+    let resolveA: (recap: typeof RECAP) => void = () => {};
+    fetchEvent.mockImplementation(async (id: string) =>
+      id === 'event-1' ? PAST : { ...PAST, id: 'event-2', title: 'Game B' },
+    );
+    fetchGameRecap.mockImplementation((id: string) =>
+      id === 'event-1'
+        ? new Promise((resolve) => {
+            resolveA = resolve;
+          })
+        : Promise.resolve(null),
+    );
+    const { rerender } = render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledWith('event-1'));
+
+    searchParams.eventId = 'event-2';
+    rerender(<EventScreen />);
+    await screen.findByText('Game B');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledWith('event-2'));
+
+    await act(async () => {
+      resolveA(RECAP);
+    });
+    expect(screen.getByText('Game B')).toBeTruthy();
+    expect(screen.queryByText('Game recap')).toBeNull();
+    expect(screen.queryByText('Priya · 2 wins')).toBeNull();
+  });
+
+  it('does not ask for a recap before the game ends, on a Mahj Night, or when cancelled', async () => {
+    for (const event of [
+      EVENT,
+      { ...PAST, event_type: 'mahj_night' as const },
+      { ...PAST, status: 'cancelled' as const },
+    ]) {
+      fetchEvent.mockResolvedValue(event);
+      const { unmount } = render(<EventScreen />);
+      await screen.findByText('Thursday Mahjong');
+      unmount();
+    }
+    expect(fetchGameRecap).not.toHaveBeenCalled();
   });
 });

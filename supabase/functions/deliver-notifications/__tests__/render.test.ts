@@ -56,6 +56,7 @@ const ALL_KINDS: OutboxKind[] = [
   'join_request',
   'host_turn',
   'event_date_moved',
+  'game_recap',
 ];
 
 describe('renderMessage', () => {
@@ -129,6 +130,7 @@ describe('renderMessage', () => {
     { kind: 'join_request', field: 'subject', phrase: 'asked to join' },
     { kind: 'host_turn', field: 'subject', phrase: 'Your turn to host' },
     { kind: 'event_date_moved', field: 'subject', phrase: 'has moved' },
+    { kind: 'game_recap', field: 'subject', phrase: 'Your game recap' },
   ];
 
   it.each(DISTINGUISHING_CONTENT)(

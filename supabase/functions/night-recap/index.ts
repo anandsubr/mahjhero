@@ -6,9 +6,12 @@ type Admin = any;
 import { corsHeaders } from '../_shared/cors.ts';
 import {
   PHOTO_URL_TTL_SECONDS,
+  parseGameKeyRequest,
+  parseGameRecapQuery,
   parseKeyRequest,
   parseRecapQuery,
   photoRefs,
+  shapeGameRecap,
   shapeRecap,
   type PhotoRef,
 } from './logic.ts';
@@ -49,6 +52,15 @@ function json(body: unknown, status: number): Response {
  *   POST { action: 'key', token }   (signed in)
  *        { key } -- a 1-hour recap key an <img> can carry, or 403
  *
+ * And the same for a regular group game's recap (batch 4c-1), through
+ * game_recap_image and issue_game_recap_key (20261207130000). A game key is
+ * scoped to its game; a night's key never opens one.
+ *
+ *   GET  ?event=<uuid>&k=<game recap key>
+ *        { recap } with its one photo as a signed URL, or 404
+ *   POST { action: 'game_key', event }   (signed in)
+ *        { key } or 403
+ *
  * Photos are private storage objects: they leave here only as short-lived
  * signed URLs, never as public URLs or storage paths.
  *
@@ -67,7 +79,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
   });
 
   if (request.method === 'GET') {
-    const query = parseRecapQuery(new URL(request.url).searchParams);
+    const params = new URL(request.url).searchParams;
+    if (params.has('event')) return gameRecap(admin, request, params);
+    const query = parseRecapQuery(params);
     if (!query) return json({ error: 'not_found' }, 404);
     const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
     const { data, error } = await admin.rpc('night_recap', {
@@ -94,6 +108,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   } catch {
     return json({ error: 'invalid JSON body' }, 400);
   }
+  const gameEvent = parseGameKeyRequest(body);
+  if (gameEvent) return gameKey(admin, request, gameEvent);
   const token = parseKeyRequest(body);
   if (!token) return json({ error: 'invalid_request' }, 400);
 
@@ -107,6 +123,39 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (!data) return json({ error: 'forbidden' }, 403);
   return json({ key: data as string }, 200);
 });
+
+/** GET ?event=…&k=…: a group game's recap for its share image. */
+async function gameRecap(admin: Admin, request: Request, params: URLSearchParams): Promise<Response> {
+  const query = parseGameRecapQuery(params);
+  if (!query) return json({ error: 'not_found' }, 404);
+  const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+  const { data, error } = await admin.rpc('game_recap_image', {
+    target_event: query.event,
+    viewer,
+    recap_key: query.key,
+  });
+  if (error) {
+    console.error('night-recap: game_recap_image failed', error);
+    return json({ error: 'failed' }, 500);
+  }
+  if (!data) return json({ error: 'not_found' }, 404);
+  const raw = data as Record<string, unknown>;
+  const urls = await signPhotos(admin, photoRefs(raw).slice(0, 1));
+  return json({ recap: shapeGameRecap(raw, urls) }, 200);
+}
+
+/** POST { action: 'game_key', event }: a 1-hour key for the game's image. */
+async function gameKey(admin: Admin, request: Request, event: string): Promise<Response> {
+  const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+  if (!viewer) return json({ error: 'forbidden' }, 403);
+  const { data, error } = await admin.rpc('issue_game_recap_key', { target_event: event, viewer });
+  if (error) {
+    console.error('night-recap: issue_game_recap_key failed', error);
+    return json({ error: 'failed' }, 500);
+  }
+  if (!data) return json({ error: 'forbidden' }, 403);
+  return json({ key: data as string }, 200);
+}
 
 /** Signed URLs for the photos that sign; a photo that fails is left out. */
 async function signPhotos(admin: Admin, refs: PhotoRef[]): Promise<string[]> {

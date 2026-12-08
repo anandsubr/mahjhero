@@ -20,6 +20,7 @@ import GameFacts from '../../../../../components/game/GameFacts';
 import GameHeader from '../../../../../components/game/GameHeader';
 import HostTurnCard from '../../../../../components/game/HostTurnCard';
 import DatePollCard from '../../../../../components/game/DatePollCard';
+import GameRecapCard from '../../../../../components/game/GameRecapCard';
 import MixTablesSheet from '../../../../../components/game/MixTablesSheet';
 import OfferDatesSheet from '../../../../../components/game/OfferDatesSheet';
 import StandingSeatRow from '../../../../../components/game/StandingSeatRow';
@@ -124,6 +125,7 @@ import {
   voteEventDates,
   type DatePoll,
 } from '../../../../../lib/date-poll';
+import { fetchGameRecap, type GameRecap } from '../../../../../lib/game-recap';
 import {
   claimStandingSeat,
   fetchStandingSeats,
@@ -294,6 +296,8 @@ export default function EventScreen() {
   const [rosterFailed, setRosterFailed] = useState(false);
   // The game's open date poll (batch 4b-2); null when none or unreadable.
   const [datePoll, setDatePoll] = useState<DatePoll | null>(null);
+  // A finished group game's recap (batch 4c-1); null when none or unreadable.
+  const [gameRecap, setGameRecap] = useState<GameRecap | null>(null);
   const [offerDatesOpen, setOfferDatesOpen] = useState(false);
   const [offerDatesError, setOfferDatesError] = useState<string | null>(null);
   const [mixOpen, setMixOpen] = useState(false);
@@ -372,6 +376,10 @@ export default function EventScreen() {
   // in a ref so the reloads after every action, and a session refresh that
   // re-runs the load effect, don't call the RPC again for the same game.
   const markedSeenFor = useRef<string | null>(null);
+  // The game on screen now, so a recap read that lands after a switch to
+  // another game is dropped.
+  const currentEventId = useRef(eventId);
+  currentEventId.current = eventId;
 
   async function load() {
     const [
@@ -472,6 +480,29 @@ export default function EventScreen() {
     if (loadedClub && loadedEvent && markedSeenFor.current !== eventId) {
       markedSeenFor.current = eventId;
       markEventSeen(eventId).catch(() => {});
+    }
+
+    // The recap on a finished group game (batch 4c-1). Read after the rest of
+    // the screen and never awaited, so it can't hold the game up; the RPC
+    // says null until the morning after. A failed read on a first load shows
+    // nothing; on a reload it keeps the recap already showing for this game.
+    if (
+      loadedEvent &&
+      loadedEvent.event_type !== 'mahj_night' &&
+      loadedEvent.status !== 'cancelled' &&
+      new Date(loadedEvent.ends_at) <= new Date()
+    ) {
+      const recapFor = loadedEvent.id;
+      fetchGameRecap(recapFor)
+        .then((loaded) => {
+          if (currentEventId.current !== recapFor) return;
+          setGameRecap((prev) =>
+            loaded !== 'error' ? loaded : prev && prev.eventId === recapFor ? prev : null,
+          );
+        })
+        .catch(() => {});
+    } else {
+      setGameRecap(null);
     }
   }
 
@@ -1446,6 +1477,10 @@ export default function EventScreen() {
         }
         busy={busy}
       />
+
+      {gameRecap && gameRecap.eventId === event.id ? (
+        <GameRecapCard key={gameRecap.eventId} recap={gameRecap} />
+      ) : null}
 
       {showHostTurn ? (
         <HostTurnCard

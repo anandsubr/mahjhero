@@ -1,5 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createClient } from '@supabase/supabase-js';
+import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   mintSession,
   seedClubAsMember,
@@ -1015,6 +1018,9 @@ test.describe('signed in', () => {
         await expect(page.getByText('New games default to invite-only')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Venues' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Import a roster from a spreadsheet' })).toBeVisible();
+        // Batch 4c-1: the recaps switch, on by default.
+        await expect(page.getByText('Game recaps', { exact: true })).toBeVisible();
+        await expect(page.getByRole('switch', { name: 'Game recaps' })).toBeChecked();
         await captureScreen(page, vp, `club-settings-${vp.name}.png`, CLUB_CODE_MASK);
       });
 
@@ -1560,6 +1566,261 @@ test.describe('signed in', () => {
         await expect(page.getByText('Your current date stays as the first choice.')).toBeVisible();
         await expect(page.getByRole('button', { name: 'Start the poll' })).toBeVisible();
         await captureScreen(page, vp, `offer-other-dates-${vp.name}.png`, SEAT_AVATAR_MASK);
+      });
+
+      // Batch 4c-1 game recap. A finished game of its own in Riverside, so
+      // the seeded 2099 occurrence (`seeded.eventId`) is its "next game".
+      //
+      // Dates are fixed, not relative to now(): the game facts print the
+      // finished game's date and the recap prints the next game's, so a
+      // relative date would change every baseline daily. The finished game
+      // ends 2026-08-19 02:00Z -- before the page's frozen clock (the screen
+      // only asks for a recap once `ends_at` has passed) and long before the
+      // database's real clock, so its morning after (08:00 New York,
+      // 2026-08-19) has passed for game_recap too. The next game is in 2099,
+      // after both clocks.
+      //
+      // The share key comes from the night-recap edge function, which the
+      // visual stack does not run (same as the mahj-night stub below), so
+      // its POST is answered with a fixed key and the share button
+      // is pictured.
+      //
+      // The button's label follows `canShareImage` (lib/recap.ts): a phone
+      // browser that can share files says "Share recap", and desktop
+      // Chromium, which can't, says "Save image". Headless Chromium can't at
+      // either width, so at the mobile width Web Share is stood in for the
+      // way a phone has it, and both labels are pictured.
+      async function stubRecapKey(page: Page, vp: Viewport): Promise<string> {
+        const phone = vp.name === 'mobile';
+        if (phone) {
+          await page.addInitScript(() => {
+            Object.assign(navigator, {
+              share: async () => {},
+              canShare: () => true,
+            });
+          });
+        }
+        await page.route('**/functions/v1/night-recap**', async (route) => {
+          const cors = {
+            'access-control-allow-origin': '*',
+            'access-control-allow-headers': '*',
+            'access-control-allow-methods': 'GET, POST, OPTIONS',
+          };
+          if (route.request().method() === 'OPTIONS') {
+            await route.fulfill({ status: 204, headers: cors });
+            return;
+          }
+          await route.fulfill({
+            status: 200,
+            headers: { ...cors, 'content-type': 'application/json' },
+            body: JSON.stringify({ key: 'visual-recap-key-aaaaaaaaaaaaaaaa' }),
+          });
+        });
+        return phone ? 'Share recap' : 'Save image';
+      }
+
+      async function insertGame(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        title: string,
+        startsAt: string,
+        endsAt: string,
+      ): Promise<{ eventId: string; tableId: string }> {
+        const { data: base, error: baseError } = await admin
+          .from('events')
+          .select('venue_id')
+          .eq('id', seeded.eventId)
+          .single();
+        if (baseError || !base) throw baseError ?? new Error('event read failed');
+        const { data: event, error } = await admin
+          .from('events')
+          .insert({
+            club_id: seeded.clubId,
+            title,
+            venue_id: base.venue_id,
+            notes: '',
+            starts_at: startsAt,
+            ends_at: endsAt,
+            created_by: userId,
+          })
+          .select('id')
+          .single();
+        if (error || !event) throw error ?? new Error('event insert failed');
+        const { data: table, error: tableError } = await admin
+          .from('event_tables')
+          .insert({ event_id: event.id, club_id: seeded.clubId, label: 'Table 1', position: 1 })
+          .select('id')
+          .single();
+        if (tableError || !table) throw tableError ?? new Error('table insert failed');
+        return { eventId: event.id, tableId: table.id };
+      }
+
+      async function confirmSeat(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        eventId: string,
+        tableId: string,
+        profileId: string,
+      ) {
+        const { data: group, error: groupError } = await admin
+          .from('booking_groups')
+          .insert({
+            event_id: eventId,
+            club_id: seeded.clubId,
+            created_by: profileId,
+            preferred_table_id: null,
+            status: 'confirmed',
+            waitlisted_at: null,
+          })
+          .select('id')
+          .single();
+        if (groupError || !group) throw groupError ?? new Error('group insert failed');
+        const { error } = await admin.from('bookings').insert({
+          group_id: group.id,
+          event_id: eventId,
+          club_id: seeded.clubId,
+          event_table_id: tableId,
+          profile_id: profileId,
+          booked_by: profileId,
+          status: 'confirmed',
+        });
+        if (error) throw error;
+      }
+
+      async function recordWin(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        eventId: string,
+        tableId: string,
+        winnerId: string,
+      ) {
+        const { error } = await admin.from('table_rounds').insert({
+          event_table_id: tableId,
+          event_id: eventId,
+          club_id: seeded.clubId,
+          winner_profile_id: winnerId,
+          points: 25,
+          recorded_by: userId,
+        });
+        if (error) throw error;
+      }
+
+      // Everyone on the game joined before the group's first game, so no
+      // "First game with the group" line joins the milestones.
+      async function backdateMembership(admin: ReturnType<typeof fixtureAdminClient>, profileIds: string[]) {
+        const { error } = await admin
+          .from('club_members')
+          .update({ joined_at: '2026-01-01T00:00:00Z' })
+          .eq('club_id', seeded.clubId)
+          .in('profile_id', profileIds);
+        if (error) throw error;
+      }
+
+      const FINISHED_START = '2026-08-18T23:00:00Z';
+      const FINISHED_END = '2026-08-19T02:00:00Z';
+
+      // (a) The full recap: the group's 10th game (nine weekly games before
+      // it), Wei winning twice (Wei already won in game 9, so no first-win
+      // line for her) and Amara once (her first win here), a photo added
+      // during the game, and a next game with a host and an open date poll.
+      test(`event detail with a game recap at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const amara = await seedFillerMember(admin, seeded.clubId, 'Amara Whitfield', 'recap-amara');
+        const deepak = await seedFillerMember(admin, seeded.clubId, 'Deepak Rao', 'recap-deepak');
+        const mara = await seedFillerMember(admin, seeded.clubId, 'Mara Ellison', 'recap-mara');
+        await backdateMembership(admin, [userId, amara, deepak, mara]);
+
+        // Games 1 to 9, a week apart. Game 9 holds Wei's earlier win.
+        for (let week = 9; week >= 1; week -= 1) {
+          const start = new Date(Date.parse(FINISHED_START) - week * 7 * 86_400_000);
+          const end = new Date(start.getTime() + 3 * 3_600_000);
+          const game = await insertGame(admin, 'Tuesday night mahjong', start.toISOString(), end.toISOString());
+          if (week === 1) {
+            await confirmSeat(admin, game.eventId, game.tableId, userId);
+            await recordWin(admin, game.eventId, game.tableId, userId);
+          }
+        }
+
+        const finished = await insertGame(admin, 'Tuesday night mahjong', FINISHED_START, FINISHED_END);
+        for (const id of [userId, amara, deepak]) {
+          await confirmSeat(admin, finished.eventId, finished.tableId, id);
+        }
+        await recordWin(admin, finished.eventId, finished.tableId, userId);
+        await recordWin(admin, finished.eventId, finished.tableId, userId);
+        await recordWin(admin, finished.eventId, finished.tableId, amara);
+
+        // The photo: a group photo added during the game, a real object in
+        // the club-media bucket (the card signs it like the Photos tab does).
+        const bytes = readFileSync(path.join(__dirname, 'fixtures', 'attachments', 'img-teal.jpg'));
+        const storagePath = `${seeded.clubId}/photos/${randomUUID()}.jpg`;
+        const { error: uploadError } = await admin.storage
+          .from('club-media')
+          .upload(storagePath, bytes, { contentType: 'image/jpeg' });
+        if (uploadError) throw uploadError;
+        const { error: mediaError } = await admin.from('club_media').insert({
+          club_id: seeded.clubId,
+          kind: 'photo',
+          storage_path: storagePath,
+          file_name: 'img-teal.jpg',
+          mime_type: 'image/jpeg',
+          size_bytes: bytes.length,
+          width: 600,
+          height: 800,
+          uploaded_by: userId,
+          created_at: '2026-08-19T01:00:00Z',
+        });
+        if (mediaError) throw mediaError;
+
+        // The next game: Mara hosting, with an open date poll.
+        const { error: hostError } = await admin.from('events').update({ host_id: mara }).eq('id', seeded.eventId);
+        if (hostError) throw hostError;
+        await seedDatePoll(admin, seeded.eventId);
+
+        const shareLabel = await stubRecapKey(page, vp);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/clubs/${seeded.clubId}/events/${finished.eventId}`);
+        await expect(page.getByText('Game recap', { exact: true })).toBeVisible();
+        await expect(page.getByText("The group's 10th game!")).toBeVisible();
+        await expect(page.getByText('First win for Amara!')).toBeVisible();
+        await expect(page.getByText(/^First win for Wei/)).toHaveCount(0);
+        await expect(page.getByText('Who won', { exact: true })).toBeVisible();
+        await expect(page.getByText('Wei · 2 wins')).toBeVisible();
+        await expect(page.getByText('Amara · 1 win')).toBeVisible();
+        await expect(page.getByTestId('game-recap-photo')).toBeVisible();
+        await expect(page.getByText('Next game', { exact: true })).toBeVisible();
+        await expect(page.getByText(/ · Mara's hosting$/)).toBeVisible();
+        await expect(page.getByText('Which dates work for you?')).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Save my dates' })).toBeVisible();
+        await expect(page.getByRole('button', { name: shareLabel })).toBeVisible();
+        // The photo is an <img> behind a signed URL; wait for it to decode.
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              Array.from(document.images).every((img) => img.complete && img.naturalWidth > 0),
+            ),
+          )
+          .toBe(true);
+        await captureScreen(page, vp, `event-detail-game-recap-${vp.name}.png`, SEAT_AVATAR_MASK);
+      });
+
+      // (b) A finished game with no rounds and no photo: the card holds only
+      // the next game, which has no host.
+      test(`event detail with a bare game recap at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        await backdateMembership(admin, [userId]);
+        const finished = await insertGame(admin, 'Tuesday night mahjong', FINISHED_START, FINISHED_END);
+        await confirmSeat(admin, finished.eventId, finished.tableId, userId);
+
+        const shareLabel = await stubRecapKey(page, vp);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/clubs/${seeded.clubId}/events/${finished.eventId}`);
+        await expect(page.getByText('Game recap', { exact: true })).toBeVisible();
+        await expect(page.getByText('Next game', { exact: true })).toBeVisible();
+        await expect(page.getByText(/ · No host yet$/)).toBeVisible();
+        await expect(page.getByText('Who won', { exact: true })).toHaveCount(0);
+        await expect(page.getByText(/^First /)).toHaveCount(0);
+        await expect(page.getByText(/th game!$/)).toHaveCount(0);
+        await expect(page.getByTestId('game-recap-photo')).toHaveCount(0);
+        await expect(page.getByText('Which dates work for you?')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: shareLabel })).toBeVisible();
+        await captureScreen(page, vp, `event-detail-game-recap-bare-${vp.name}.png`, SEAT_AVATAR_MASK);
       });
 
       // Batch 4b-2 Mix tables: a game of its own so the suggestion has one

@@ -438,6 +438,19 @@ export function bodyFor(
       };
     }
 
+    case 'game_recap': {
+      // Written by queue_game_recaps (20261207120000) already marked sent, so
+      // it is never claimed for delivery. The template exists to keep this
+      // switch exhaustive.
+      return {
+        subject: 'Your game recap',
+        headline: 'Your game recap',
+        paragraphs: [`${row.club_name}: who won and what's next.`],
+        cta: { label: 'See the game', url },
+        footerNote: seatFooter,
+      };
+    }
+
     default:
       return unhandledKind(row.kind);
   }

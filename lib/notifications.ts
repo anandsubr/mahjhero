@@ -25,7 +25,8 @@ export type OutboxKind =
   | 'night_interest'
   | 'join_request'
   | 'host_turn'
-  | 'event_date_moved';
+  | 'event_date_moved'
+  | 'game_recap';
 
 /** One row of fetch_my_notifications() -- the RPC's own returns table (...)
  *  shape, column for column. */
@@ -299,6 +300,16 @@ export function describeNotification(
       return {
         headline: `${title} has moved`,
         detail: `${now}Your booking stands.`,
+        href: href(row),
+      };
+    }
+
+    case 'game_recap': {
+      // Written by queue_game_recaps (20261207120000): the morning after a
+      // group game. In-app only; the row is never emailed.
+      return {
+        headline: 'Your game recap',
+        detail: `${row.club_name}: who won and what's next.`,
         href: href(row),
       };
     }

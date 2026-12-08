@@ -59,6 +59,7 @@ import {
   sendClubInviteEmail,
   setClubCode,
   setDefaultGameMode,
+  setRecapsEnabled,
   slugify,
 } from './clubs';
 
@@ -708,6 +709,32 @@ describe('setDefaultGameMode', () => {
     rpcMock.mockRejectedValue(new Error('network down'));
     const result = await setDefaultGameMode('club-1', 'invite_only');
     expect(result).toEqual({ error: GENERIC_ERROR });
+  });
+});
+
+describe('setRecapsEnabled', () => {
+  beforeEach(() => {
+    rpcMock.mockReset();
+  });
+
+  it('setRecapsEnabled calls set_club_recaps_enabled with target_club and enabled', async () => {
+    rpcMock.mockResolvedValue({ error: null });
+    const result = await setRecapsEnabled('club-1', false);
+    expect(rpcMock).toHaveBeenCalledWith('set_club_recaps_enabled', {
+      target_club: 'club-1',
+      enabled: false,
+    });
+    expect(result).toEqual({ error: null });
+  });
+
+  it('returns GENERIC_ERROR when the RPC fails', async () => {
+    rpcMock.mockResolvedValue({ error: { message: 'some error' } });
+    expect(await setRecapsEnabled('club-1', true)).toEqual({ error: GENERIC_ERROR });
+  });
+
+  it('never rejects on a network failure', async () => {
+    rpcMock.mockRejectedValue(new Error('network down'));
+    expect(await setRecapsEnabled('club-1', true)).toEqual({ error: GENERIC_ERROR });
   });
 });
 

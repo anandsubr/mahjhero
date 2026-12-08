@@ -14,7 +14,15 @@ vi.mock('./supabase', () => ({
   supabase: { functions: { invoke: (...a: unknown[]) => invoke(...a) } },
 }));
 
-import { canShareImage, fetchRecapKey, recapImageUrl, shareRecap } from './recap';
+import {
+  canShareImage,
+  fetchGameRecapKey,
+  fetchRecapKey,
+  GAME_RECAP_FILE_NAME,
+  gameRecapImageUrl,
+  recapImageUrl,
+  shareRecap,
+} from './recap';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
 const ORIGIN = window.location.origin;
@@ -39,6 +47,36 @@ describe('recapImageUrl', () => {
   });
   it('prefers the secret and encodes the token', () => {
     expect(recapImageUrl('a b', { secret: 'x', key: 'y' })).toBe(`${ORIGIN}/api/recap/a%20b?r=x`);
+  });
+});
+
+describe('gameRecapImageUrl', () => {
+  it('builds /api/recap/game/<id>?k=', () => {
+    const id = '9e000000-0000-0000-0000-0000000004a1';
+    expect(gameRecapImageUrl(id, 'k'.repeat(32))).toBe(`${ORIGIN}/api/recap/game/${id}?k=${'k'.repeat(32)}`);
+  });
+  it('encodes the id and key', () => {
+    expect(gameRecapImageUrl('a b', 'x+y')).toBe(`${ORIGIN}/api/recap/game/a%20b?k=x%2By`);
+  });
+});
+
+describe('fetchGameRecapKey', () => {
+  const id = '9e000000-0000-0000-0000-0000000004a1';
+  it('posts the game_key action with the session and returns the key', async () => {
+    invoke.mockResolvedValue({ data: { key: 'k'.repeat(32) }, error: null });
+    expect(await fetchGameRecapKey(id)).toBe('k'.repeat(32));
+    expect(invoke).toHaveBeenCalledWith('night-recap', { method: 'POST', body: { action: 'game_key', event: id } });
+  });
+  it('is null on a 403, quietly', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    invoke.mockResolvedValue({ data: null, error: { context: { status: 403 } } });
+    expect(await fetchGameRecapKey(id)).toBeNull();
+    expect(log).not.toHaveBeenCalled();
+  });
+  it('is null when the call throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    invoke.mockRejectedValue(new Error('offline'));
+    expect(await fetchGameRecapKey(id)).toBeNull();
   });
 });
 
@@ -73,6 +111,14 @@ describe('shareRecap on web', () => {
     const arg = webShare.mock.calls[0][0] as { files: File[]; title: string };
     expect(arg.files[0].name).toBe('mahj-night-recap.png');
     expect(arg.title).toBe('Friday Mahj');
+  });
+
+  it('names the file it shares', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, blob: async () => png }));
+    const webShare = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { share: webShare, canShare: () => true });
+    expect(await shareRecap('https://app/x.png', 'Game recap', GAME_RECAP_FILE_NAME)).toBe('shared');
+    expect((webShare.mock.calls[0][0] as { files: File[] }).files[0].name).toBe('game-recap.png');
   });
 
   it('treats closing the share sheet as cancelled', async () => {
