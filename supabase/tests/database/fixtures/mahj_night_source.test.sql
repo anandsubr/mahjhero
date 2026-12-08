@@ -5,6 +5,13 @@ select plan(7);
 insert into auth.users (id, email, email_confirmed_at) values
   ('aaaaaaaa-0000-0000-0000-00000000e301', 'source-host@example.com', now());
 
+-- Counts already in the view this week (leftover local data), captured
+-- before the inserts so the assertion can compare the difference.
+create temp table base_counts (source text, published bigint) on commit drop;
+insert into base_counts
+select source, published from analytics.mahj_nights_by_source
+where week = date_trunc('week', now())::date;
+
 create temp table night (tag text, club_id uuid, event_id uuid, link_token text) on commit drop;
 grant all on night to authenticated, service_role;
 
@@ -69,8 +76,13 @@ select ok(
   'source_not_in_public_readers: event_page as host');
 
 select is(
-  (select jsonb_object_agg(source, published) from analytics.mahj_nights_by_source
-    where week = date_trunc('week', now())::date),
+  (select jsonb_build_object(
+      'home_hero', coalesce((select sum(published) from analytics.mahj_nights_by_source
+                              where week = date_trunc('week', now())::date and source = 'home_hero'), 0)
+                   - coalesce((select sum(published) from base_counts where source = 'home_hero'), 0),
+      'direct', coalesce((select sum(published) from analytics.mahj_nights_by_source
+                           where week = date_trunc('week', now())::date and source = 'direct'), 0)
+                - coalesce((select sum(published) from base_counts where source = 'direct'), 0))),
   '{"home_hero": 2, "direct": 3}'::jsonb,
   'by_source_view_counts_published');
 
