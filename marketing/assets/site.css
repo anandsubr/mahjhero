@@ -190,3 +190,17 @@ button.btn-secondary { cursor: pointer; }
   .site-header-inner { padding-block: 16px; }
   .site-footer-inner { flex-direction: row; justify-content: space-between; align-items: center; }
 }
+
+/* Themes page */
+.page.themes { max-width: 900px; }
+.theme-cards { display: grid; gap: 24px; margin-top: 32px; }
+.theme-card { background: var(--color-neutral-100); border: 1px solid var(--color-neutral-300); border-radius: 24px; padding: 18px; }
+.theme-card figure { margin: 0; }
+.theme-card img { display: block; width: 100%; height: auto; border-radius: 16px; }
+.theme-card figcaption { font-size: 16px; color: var(--color-neutral-700); margin-top: 8px; }
+.page .theme-card h2 { margin: 16px 0 8px; font-size: 26px; }
+.theme-card p { margin: 0; }
+.cue-note { margin-top: 32px; }
+.themes .cta-band { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--color-divider); }
+.themes .cta-band h2 { margin-top: 0; }
+@media (min-width: 720px) { .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }

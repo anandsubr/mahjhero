@@ -76,6 +76,15 @@ const CARDS: Card[] = [
     plate: '#fdf4e1',
   },
   {
+    file: 'themes',
+    eyebrow: 'MahjHero',
+    title: 'Invite themes',
+    line: 'Every Mahj Night invite has a theme.',
+    art: 'lineup.webp',
+    fit: 'contain',
+    plate: '#faf2e0',
+  },
+  {
     file: 'sparrows',
     eyebrow: 'Mahjong cards by MahjHero',
     title: 'Dottie & the Sparrows',

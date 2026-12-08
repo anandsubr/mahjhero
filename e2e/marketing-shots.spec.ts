@@ -30,6 +30,7 @@ import { mintSession, setDismissedGuides, storageKeyFor } from './session';
 const SUPABASE_URL = process.env.SUPABASE_LOCAL_URL ?? '';
 const ANON_KEY = process.env.SUPABASE_LOCAL_ANON_KEY ?? '';
 const OUT = path.join(__dirname, '..', 'marketing', 'assets', 'how');
+const THEMES_OUT = path.join(__dirname, '..', 'marketing', 'assets', 'themes');
 
 // The night in every shot: Saturday, Dec 19 2026, 7pm New York (the
 // config pins the browser to America/New_York, which the form sends as the
@@ -107,7 +108,7 @@ async function signInHost(page: Page): Promise<Host> {
 }
 
 /** Answers the mahj-night GET the way the edge function does, for this host. */
-async function serveEventPage(page: Page, host: Host) {
+async function serveEventPage(page: Page, host: Host | null) {
   const admin = adminClient();
   await page.route('**/functions/v1/mahj-night**', async (route) => {
     const cors = {
@@ -120,7 +121,7 @@ async function serveEventPage(page: Page, host: Host) {
       return;
     }
     const token = new URL(route.request().url()).searchParams.get('token') ?? '';
-    const { data, error } = await admin.rpc('event_page', { token, secret: null, viewer: host.userId });
+    const { data, error } = await admin.rpc('event_page', { token, secret: null, viewer: host?.userId ?? null });
     if (error || !data) {
       await route.fulfill({ status: error ? 500 : 404, headers: cors, body: '{}' });
       return;
@@ -134,7 +135,7 @@ async function serveEventPage(page: Page, host: Host) {
   });
 }
 
-async function createNight(host: Host): Promise<{ clubId: string; eventId: string; token: string }> {
+async function createNight(host: Host, themeId = 'dottie'): Promise<{ clubId: string; eventId: string; token: string }> {
   const { data, error } = await hostClient(host.accessToken).rpc('create_mahj_night', {
     night_name: NIGHT_TITLE,
     event_date: NIGHT_DATE,
@@ -143,7 +144,7 @@ async function createNight(host: Host): Promise<{ clubId: string; eventId: strin
     place_address: '123 Sample Street, Suwanee, GA',
     area_label: 'Suwanee',
     table_count: 2,
-    theme: 'dottie',
+    theme: themeId,
     beginners: true,
     host_note: '',
     night_timezone: 'America/New_York',
@@ -334,6 +335,34 @@ test.describe('marketing shots: new to mahjong', () => {
     await page.screenshot({
       path: path.join(OUT, 'rsvp.png'),
       clip: { x: 0, y: top, width: 390, height: 844 - top },
+    });
+  });
+});
+
+test.describe('marketing shots: themes', () => {
+  test('jade: the top of a night page in Jade Garden, signed out', async ({ page }) => {
+    test.skip(!process.env.MARKETING_SHOTS);
+    // A guest has no session: the host only creates the night.
+    const session = await mintSession(`marketing-${Date.now()}@example.com`);
+    const host: Host = { userId: session.user_id, accessToken: session.access_token };
+    await adminClient().from('profiles').update({ display_name: HOST_NAME }).eq('id', host.userId);
+    const night = await createNight(host, 'jade');
+    await serveEventPage(page, null);
+    await page.goto(`/e/${night.token}`);
+    const art = page.getByTestId('theme-art-jade');
+    await expect(art).toBeVisible();
+    const title = page.getByRole('heading', { name: NIGHT_TITLE });
+    await expect(title).toBeVisible();
+    await settle(page);
+    // From the top of the art to just under the name and host line, so the clip stops
+    // above the When and Where facts (and so above any address).
+    const a = (await art.boundingBox())!;
+    // The heading's parent holds the name and the "Hosted by" line.
+    const t = (await title.locator('..').boundingBox())!;
+    const top = Math.max(0, a.y);
+    await page.screenshot({
+      path: path.join(THEMES_OUT, 'jade.png'),
+      clip: { x: 0, y: top, width: 390, height: Math.ceil(t.y + t.height + 12 - top) },
     });
   });
 });

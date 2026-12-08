@@ -17,6 +17,7 @@ export const PAGES = [
   'privacy/index.html',
   'terms/index.html',
   'sparrows/index.html',
+  'themes/index.html',
 ];
 
 // Pages whose src prefix is not their folder path (the plan names them).
