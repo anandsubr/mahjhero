@@ -7,9 +7,11 @@ import Button from '../../../../components/Button';
 import GameRow from '../../../../components/GameRow';
 import TileFan from '../../../../components/TileFan';
 import HubSection from '../../../../components/hub/HubSection';
+import SeasonRecapCard from '../../../../components/hub/SeasonRecapCard';
 import { useClubHub } from '../../../../components/hub/ClubHubContext';
 import { ChevronRightIcon } from '../../../../components/icons';
 import { fetchClubGames, type MyGame } from '../../../../lib/my-games';
+import { fetchSeasonRecap, type SeasonRecap } from '../../../../lib/season-recap';
 import { colors, type } from '../../../../lib/theme';
 
 const DAY_MS = 86_400_000;
@@ -33,6 +35,7 @@ export default function GamesSection() {
   const [games, setGames] = useState<MyGame[] | null>(null);
   const [hasPast, setHasPast] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [seasonRecap, setSeasonRecap] = useState<SeasonRecap | null>(null);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -40,6 +43,16 @@ export default function GamesSection() {
       mounted.current = false;
     };
   }, []);
+
+  // The season recap loads after the games, never blocking them. Null clears
+  // the card; a read error keeps one that is already showing.
+  const recapSeq = useRef(0);
+  const loadSeasonRecap = useCallback(async () => {
+    const seq = ++recapSeq.current;
+    const result = await fetchSeasonRecap(club.id);
+    if (seq !== recapSeq.current || !mounted.current) return;
+    if (result !== 'error') setSeasonRecap(result);
+  }, [club.id]);
 
   // Only the newest read may write state (a refocus and a pull-to-refresh
   // can overlap).
@@ -52,11 +65,12 @@ export default function GamesSection() {
       fetchClubGames(club.id, new Date(now.getTime() - PAST_DAYS * DAY_MS), now),
     ]);
     if (seq !== loadSeq.current || !mounted.current) return;
+    void loadSeasonRecap();
     setFailed(upcoming === null);
     if (past) setHasPast(past.length > 0);
     if (upcoming === null) return; // keep whatever is on screen
     setGames([...upcoming].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt)));
-  }, [club.id]);
+  }, [club.id, loadSeasonRecap]);
 
   useFocusEffect(
     useCallback(() => {
@@ -86,6 +100,12 @@ export default function GamesSection() {
 
   return (
     <HubSection footer={footer} onRefresh={load}>
+      {seasonRecap ? (
+        <View style={styles.recap}>
+          <SeasonRecapCard recap={seasonRecap} />
+        </View>
+      ) : null}
+
       {failed ? (
         <View accessibilityRole="alert" style={styles.failed}>
           <Text style={styles.muted}>Could not load games.</Text>
@@ -128,6 +148,7 @@ export default function GamesSection() {
 }
 
 const styles = StyleSheet.create({
+  recap: { paddingTop: 8 },
   list: { gap: 12, paddingTop: 8 },
   heading: { fontFamily: type.heading, fontSize: 28, lineHeight: 34, color: colors.text, paddingHorizontal: 4 },
   pastLink: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, paddingHorizontal: 4, marginTop: 4 },
