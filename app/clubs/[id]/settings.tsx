@@ -465,7 +465,7 @@ export default function ClubSettingsScreen() {
 
       <View style={styles.gameModeRow}>
         <View style={styles.flex}>
-          <Text style={styles.help}>Game recaps</Text>
+          <Text style={styles.codeText}>Game recaps</Text>
           <Text style={styles.help}>
             The morning after each game, players see who won and what's next.
           </Text>

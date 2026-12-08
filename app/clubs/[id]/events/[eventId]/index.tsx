@@ -484,7 +484,8 @@ export default function EventScreen() {
 
     // The recap on a finished group game (batch 4c-1). Read after the rest of
     // the screen and never awaited, so it can't hold the game up; the RPC
-    // says null until the morning after. A failed read shows nothing.
+    // says null until the morning after. A failed read on a first load shows
+    // nothing; on a reload it keeps the recap already showing for this game.
     if (
       loadedEvent &&
       loadedEvent.event_type !== 'mahj_night' &&
@@ -495,7 +496,9 @@ export default function EventScreen() {
       fetchGameRecap(recapFor)
         .then((loaded) => {
           if (currentEventId.current !== recapFor) return;
-          setGameRecap(loaded === 'error' ? null : loaded);
+          setGameRecap((prev) =>
+            loaded !== 'error' ? loaded : prev && prev.eventId === recapFor ? prev : null,
+          );
         })
         .catch(() => {});
     } else {

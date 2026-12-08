@@ -167,7 +167,8 @@ export default function GameRecapCard({ recap }: { recap: GameRecap }) {
 
 const styles = StyleSheet.create({
   card: { borderRadius: 24, gap: space[3] },
-  heading: { fontFamily: type.heading, fontSize: type.size.bodyLarge, color: colors.text },
+  // A card title (RULES.md §5): Figtree 700 at 19px, not the display serif.
+  heading: { fontFamily: type.bodyBold, fontSize: type.size.bodyLarge, color: colors.text },
   milestone: { fontFamily: type.bodySemiBold, fontSize: type.size.body, lineHeight: 24, color: colors.text },
   section: { gap: space[1] },
   label: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.textMuted },

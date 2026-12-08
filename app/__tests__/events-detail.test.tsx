@@ -2875,6 +2875,37 @@ describe('game recap (batch 4c-1)', () => {
     expect(screen.queryByText('Game recap')).toBeNull();
   });
 
+  it('keeps the recap showing when a reload fails to read it', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValueOnce(RECAP).mockResolvedValue('error');
+    const { rerender } = render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    // A fresh session object (token refresh) re-runs the load effect.
+    useSessionMock.mockReturnValue({
+      session: { user: { id: 'test-user' } },
+      loading: false,
+    });
+    rerender(<EventScreen />);
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledTimes(2));
+    await act(async () => {});
+    expect(screen.getByText('Game recap')).toBeTruthy();
+    expect(screen.getByText('Priya · 2 wins')).toBeTruthy();
+  });
+
+  it('drops the recap when a reload says there is none', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValueOnce(RECAP).mockResolvedValue(null);
+    const { rerender } = render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    useSessionMock.mockReturnValue({
+      session: { user: { id: 'test-user' } },
+      loading: false,
+    });
+    rerender(<EventScreen />);
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.queryByText('Game recap')).toBeNull());
+  });
+
   it("never shows game A's recap on game B when A's read lands late", async () => {
     let resolveA: (recap: typeof RECAP) => void = () => {};
     fetchEvent.mockImplementation(async (id: string) =>

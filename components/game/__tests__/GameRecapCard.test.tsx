@@ -96,6 +96,23 @@ describe('GameRecapCard', () => {
     expect(fetchDatePoll).not.toHaveBeenCalled();
   });
 
+  it('hides the next game when there is none', async () => {
+    render(<GameRecapCard recap={{ ...RECAP, nextGame: null }} />);
+    await screen.findByRole('button', { name: 'Share recap' });
+    expect(screen.getByText('Who won')).toBeTruthy();
+    expect(screen.queryByText('Next game')).toBeNull();
+    expect(screen.queryByText("Sat, Dec 12 · Bea's hosting")).toBeNull();
+    expect(fetchDatePoll).not.toHaveBeenCalled();
+  });
+
+  it('titles the card in Figtree bold, not the display serif', async () => {
+    render(<GameRecapCard recap={RECAP} />);
+    await screen.findByRole('button', { name: 'Share recap' });
+    const title = screen.getByText('Game recap');
+    expect(getComputedStyle(title).fontFamily).toContain('Figtree_700Bold');
+    expect(getComputedStyle(title).fontFamily).not.toContain('DMSerif');
+  });
+
   it('hides the photo when signing fails', async () => {
     recapPhotoUrl.mockResolvedValue(null);
     render(<GameRecapCard recap={RECAP} />);
