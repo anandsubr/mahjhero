@@ -220,3 +220,8 @@ button.btn-secondary { cursor: pointer; }
 .house-cards li { margin-bottom: 8px; }
 .btn-soon { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 22px; border-radius: 999px; border: 2px dashed var(--color-neutral-500); color: var(--color-neutral-700); font-weight: 700; cursor: default; }
 @media (min-width: 720px) { .house-cards { grid-template-columns: 1fr 1fr; } }
+/* Home: album promo band. */
+.album-promo { background: var(--color-accent-2-200); color: var(--color-accent-2-800); }
+.album-promo h2 { margin-top: 4px; }
+.album-promo p { max-width: var(--prose-max); }
+.album-promo .cta-row a:not(.btn-secondary) { color: var(--color-accent-2-800); font-weight: 700; }
