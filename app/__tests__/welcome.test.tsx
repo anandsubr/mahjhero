@@ -55,10 +55,13 @@ describe('welcome screen', () => {
     expect(screen.getByText('Your account was deleted.')).toBeTruthy();
   });
 
-  it('sends both buttons to sign in', () => {
+  // The create flow sends a signed-out visitor through sign-in and back
+  // (app/nights/new.tsx), keeping the source tag.
+  it('sends the main button to the create flow and the other to sign in', () => {
     render(<Welcome />);
-    fireEvent.click(screen.getByRole('button', { name: 'Get started' }));
-    expect(push).toHaveBeenCalledWith('/sign-in');
+    expect(screen.queryByRole('button', { name: 'Get started' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Host a Mahj Night' }));
+    expect(push).toHaveBeenCalledWith('/nights/new?src=welcome');
     push.mockClear();
     fireEvent.click(
       screen.getByRole('button', { name: 'I already have an account' }),
