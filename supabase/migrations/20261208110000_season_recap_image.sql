@@ -9,10 +9,12 @@
  *   recap_keys.season_recap_id  a season key's snapshot. Night and game keys
  *                               keep it null and open no season image.
  *   issue_season_recap_key      service role: a 1-hour key for an active
- *                               member of the snapshot's group.
+ *                               member of the snapshot's group, while the
+ *                               group has recaps on.
  *   season_recap_image          service role: the image's data, for an
  *                               active member or a live key for this very
- *                               snapshot; null otherwise. Photos stay
+ *                               snapshot, while recaps are on; null
+ *                               otherwise. Photos stay
  *                               storage paths inside `stats` for the edge
  *                               function to sign.
  *   night_recap                 redefined: a season key never opens a Mahj
@@ -31,7 +33,7 @@ alter table public.recap_keys
 
 /*
  * A 1-hour key for the image, scoped to the snapshot. Null unless `viewer`
- * is an active member of its group. The edge function verifies `viewer`
+ * is an active member of its group and the group has recaps on. The edge function verifies `viewer`
  * from the caller's JWT first.
  */
 create function public.issue_season_recap_key(target uuid, viewer uuid)
@@ -45,8 +47,10 @@ declare
 begin
   if viewer is null or not exists (
     select 1 from public.season_recaps r
+      join public.clubs c on c.id = r.club_id
       join public.club_members m on m.club_id = r.club_id
-     where r.id = target and m.profile_id = viewer and m.status = 'active') then
+     where r.id = target and c.recaps_enabled
+       and m.profile_id = viewer and m.status = 'active') then
     return null;
   end if;
   delete from public.recap_keys where expires_at < now();
@@ -60,8 +64,9 @@ revoke execute on function public.issue_season_recap_key(uuid, uuid) from public
 grant execute on function public.issue_season_recap_key(uuid, uuid) to service_role;
 
 /*
- * What the share image shows, or null. Allowed for an active member of the
- * snapshot's group, or a live key issued for this very snapshot (a night's
+ * What the share image shows, or null. Null while the group has recaps
+ * off (as game_recap_image is, through game_recap_due_at). Otherwise
+ * allowed for an active member of the snapshot's group, or a live key issued for this very snapshot (a night's
  * club-wide key and a game's key have no season_recap_id and never match).
  * The stats are the frozen snapshot, so the image matches the card.
  */
@@ -80,6 +85,11 @@ begin
   if r.id is null then
     return null;
   end if;
+  select * into c from public.clubs where id = r.club_id;
+  -- The Recaps switch closes the image too, keys already issued included.
+  if not c.recaps_enabled then
+    return null;
+  end if;
   if not (
     (viewer is not null and exists (
       select 1 from public.club_members m
@@ -89,8 +99,6 @@ begin
        where k.key = recap_key and k.season_recap_id = target and k.expires_at > now()))) then
     return null;
   end if;
-
-  select * into c from public.clubs where id = r.club_id;
 
   return jsonb_build_object(
     'kind',       r.kind,

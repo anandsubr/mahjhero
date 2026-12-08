@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(18);
+select plan(20);
 
 /*
  * The season recap's share image (batch 4c-2): issue_season_recap_key and
@@ -202,6 +202,24 @@ delete from public.season_recaps where id = '5ea50000-0000-0000-0000-0000000006b
 select ok(
   not exists (select 1 from public.recap_keys where key = (select k from keys where name = 'season_key')),
   'season_key_goes_with_its_snapshot');
+
+-- ---- The Recaps switch -----------------------------------------------------
+-- With recaps off, no key is issued and the image opens for nobody: not a
+-- member, not a key issued while recaps were on.
+insert into keys values
+  ('mia_s1_on', public.issue_season_recap_key('5ea50000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-00000000c602'));
+update public.clubs set recaps_enabled = false where id = 'c6c6c6c6-0000-0000-0000-0000000000a1';
+select ok(
+  public.issue_season_recap_key('5ea50000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-00000000c602') is null
+  and public.issue_season_recap_key('5ea50000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-00000000c601') is null,
+  'season_key_not_issued_while_recaps_off');
+select ok(
+  (select k from keys where name = 'mia_s1_on') is not null
+  and public.season_recap_image('5ea50000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-00000000c602', null) is null
+  and public.season_recap_image('5ea50000-0000-0000-0000-0000000006a1', null,
+        (select k from keys where name = 'mia_s1_on')) is null,
+  'season_image_closed_while_recaps_off');
+update public.clubs set recaps_enabled = true where id = 'c6c6c6c6-0000-0000-0000-0000000000a1';
 
 -- ---- Privileges ------------------------------------------------------------
 select ok(
