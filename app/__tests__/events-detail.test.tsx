@@ -191,6 +191,21 @@ vi.mock('../../lib/puzzles', async (importOriginal) => {
   return { ...actual, fetchWarmUp: vi.fn(async () => null) };
 });
 
+// The game recap (batch 4c-1). The photo helpers pull in native pickers.
+vi.mock('../../lib/attachments', () => ({ getSignedUrls: async () => ({}) }));
+vi.mock('../../lib/club-media', () => ({ getMediaUrls: async () => ({}) }));
+const fetchGameRecap = vi.fn();
+vi.mock('../../lib/game-recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/game-recap')>()),
+  fetchGameRecap: (...args: unknown[]) => fetchGameRecap(...args),
+  recapPhotoUrl: async () => null,
+}));
+const fetchGameRecapKey = vi.fn();
+vi.mock('../../lib/recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/recap')>()),
+  fetchGameRecapKey: (...args: unknown[]) => fetchGameRecapKey(...args),
+}));
+
 import EventScreen from '../clubs/[id]/events/[eventId]/index';
 
 const CLUB = {
@@ -381,6 +396,8 @@ beforeEach(() => {
     loading: false,
   });
   fetchClub.mockResolvedValue(CLUB);
+  fetchGameRecap.mockResolvedValue(null);
+  fetchGameRecapKey.mockResolvedValue(null);
   fetchHostRotation.mockResolvedValue([]);
   fetchHostAskTarget.mockResolvedValue(null);
   fetchStandingSeats.mockResolvedValue({ holders: [], limit: 4 });
@@ -2821,5 +2838,54 @@ describe('Standing seats', () => {
     render(<EventScreen />);
     await screen.findByText('Thursday Mahjong');
     expect(screen.queryByRole('button', { name: /Hold my seat/ })).toBeNull();
+  });
+});
+
+describe('game recap (batch 4c-1)', () => {
+  const PAST = {
+    ...EVENT,
+    starts_at: new Date(Date.now() - 2 * 86_400_000).toISOString(),
+    ends_at: new Date(Date.now() - 2 * 86_400_000 + 3 * 3_600_000).toISOString(),
+  };
+  const RECAP = {
+    eventId: 'event-1',
+    clubId: 'club-1',
+    timezone: 'America/New_York',
+    milestones: ["The group's 10th game!"],
+    winners: [{ name: 'Priya', wins: 2 }],
+    photo: null,
+    nextGame: null,
+  };
+
+  it('shows the recap card after the facts on a finished group game', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValue(RECAP);
+    render(<EventScreen />);
+    expect(await screen.findByText('Game recap')).toBeTruthy();
+    expect(screen.getByText('Priya · 2 wins')).toBeTruthy();
+    expect(fetchGameRecap).toHaveBeenCalledWith('event-1');
+  });
+
+  it('shows nothing when there is no recap or it fails to load', async () => {
+    fetchEvent.mockResolvedValue(PAST);
+    fetchGameRecap.mockResolvedValue('error');
+    render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalled());
+    expect(screen.queryByText('Game recap')).toBeNull();
+  });
+
+  it('does not ask for a recap before the game ends, on a Mahj Night, or when cancelled', async () => {
+    for (const event of [
+      EVENT,
+      { ...PAST, event_type: 'mahj_night' as const },
+      { ...PAST, status: 'cancelled' as const },
+    ]) {
+      fetchEvent.mockResolvedValue(event);
+      const { unmount } = render(<EventScreen />);
+      await screen.findByText('Thursday Mahjong');
+      unmount();
+    }
+    expect(fetchGameRecap).not.toHaveBeenCalled();
   });
 });

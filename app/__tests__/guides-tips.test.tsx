@@ -181,6 +181,15 @@ vi.mock('../../components/VenuePicker', () => ({
   ),
 }));
 
+// The game recap (batch 4c-1): its photo helpers pull in native pickers,
+// and a finished game's recap is not what this file tests.
+vi.mock('../../lib/attachments', () => ({ getSignedUrls: async () => ({}) }));
+vi.mock('../../lib/club-media', () => ({ getMediaUrls: async () => ({}) }));
+vi.mock('../../lib/game-recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/game-recap')>()),
+  fetchGameRecap: async () => null,
+}));
+
 import EventScreen from '../clubs/[id]/events/[eventId]/index';
 import NewEventScreen from '../clubs/[id]/events/new';
 import CheckInScreen from '../clubs/[id]/events/[eventId]/check-in';
