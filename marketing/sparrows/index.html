@@ -119,18 +119,17 @@ td.hands{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap
 .soon p{font-size:16px;color:var(--muted)}
 
 /*
-  Buy buttons point at Etsy listings. Leave an href empty until its listing is
-  live: the button hides itself, and when an episode has no live listing yet
-  the "Coming to Etsy soon" note shows instead. The same links appear on the
-  home page (marketing/index.html) -- update both.
+  Buy buttons point at Etsy listings. Until a listing is live, its button is a
+  greyed, non-clickable <span class="buy buy-later"> reading "Coming soon". When the
+  listing goes live, swap the span for <a class="buy primary|secondary"
+  href="..." target="_blank" rel="noopener">. The home page shows a single
+  "coming soon" label for the cards (marketing/index.html) -- update it too.
 */
 .buys{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px}
 .buy{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:10px 20px;border-radius:999px;font-weight:800;font-size:16px;text-decoration:none}
 .buy.primary{background:var(--color-text);color:var(--color-neutral-100)}
 .buy.secondary{border:1.5px solid var(--cocoa);color:var(--cocoa)}
-.buy[href=""]{display:none}
-.buy-soon{display:none;font-size:16px;color:var(--muted);font-weight:700}
-.buys:not(:has(.buy:not([href=""]))) .buy-soon{display:block}
+.buy.buy-later{border:2px dashed var(--color-neutral-500);color:var(--color-neutral-700);cursor:default}
 .buy-note{font-size:16px;color:var(--muted)}
 @media (max-width:880px){
   .hero-top,.how{grid-template-columns:minmax(0,1fr)}
@@ -305,7 +304,7 @@ td.hands{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap
   <div class="sec-head">
     <p class="eyebrow">The shelf</p>
     <h2 id="ep-h">The adventures so far</h2>
-    <p>Every episode comes two ways, both sold through the MahjHero shop on Etsy: a printed, laminated card mailed to you, or a printable PDF you can take to a print shop like FedEx Office or The UPS Store.</p>
+    <p>Every episode will come two ways, both sold through the MahjHero shop on Etsy (coming soon): a printed, laminated card mailed to you, or a printable PDF you can take to a print shop like FedEx Office or The UPS Store.</p>
   </div>
 
   <div class="shelf">
@@ -317,9 +316,8 @@ td.hands{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap
         <div class="meta"><span class="chip" style="--c:var(--dots)"><i></i>Winner: Dottie</span><span class="chip soft">Brunch Club card · 26 hands</span></div>
         <blockquote>Every Thursday at ten, the Sparrows claim the corner table under the yellow awning. This Thursday, Dottie was one tile from Mahjong. Nobody noticed Jojo up on the awning with a stolen tile in his beak.</blockquote>
         <div class="buys">
-          <a class="buy primary" href="" target="_blank" rel="noopener" data-etsy="brunch-printed">Printed card</a>
-          <a class="buy secondary" href="" target="_blank" rel="noopener" data-etsy="brunch-pdf">Printable PDF</a>
-          <p class="buy-soon">Coming to Etsy soon.</p>
+          <span class="buy buy-later" data-etsy="brunch-printed">Printed card: coming soon</span>
+          <span class="buy buy-later" data-etsy="brunch-pdf">Printable PDF: coming soon</span>
         </div>
       </div>
     </article>
@@ -331,9 +329,8 @@ td.hands{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap
         <div class="meta"><span class="chip" style="--c:var(--winds)"><i></i>Winner: Birdie</span><span class="chip soft">Christmas card · 27 hands</span></div>
         <blockquote>Halfway through the night, Birdie laid her tiles down and laughed. Then someone looked up. The star was gone. In its place sat a Red Dragon tile, and on top of that sat Jojo.</blockquote>
         <div class="buys">
-          <a class="buy primary" href="" target="_blank" rel="noopener" data-etsy="christmas-printed">Printed card</a>
-          <a class="buy secondary" href="" target="_blank" rel="noopener" data-etsy="christmas-pdf">Printable PDF</a>
-          <p class="buy-soon">Coming to Etsy soon.</p>
+          <span class="buy buy-later" data-etsy="christmas-printed">Printed card: coming soon</span>
+          <span class="buy buy-later" data-etsy="christmas-pdf">Printable PDF: coming soon</span>
         </div>
       </div>
     </article>
@@ -370,6 +367,7 @@ td.hands{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap
       <a href="/how-hosting-works/">How hosting works</a>
       <a href="/new-to-mahjong/">New to mahjong</a>
       <a href="/themes/">Themes</a>
+      <a href="/watch/">YouTube</a>
       <a href="/faq/">FAQ</a>
       <a href="/privacy/">Privacy</a>
       <a href="/terms/">Terms</a>

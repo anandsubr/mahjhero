@@ -204,3 +204,19 @@ button.btn-secondary { cursor: pointer; }
 .themes .cta-band { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--color-divider); }
 .themes .cta-band h2 { margin-top: 0; }
 @media (min-width: 720px) { .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
+/* Watch page: the Christmas album. */
+.album-art { margin: 24px 0; }
+.album-art img { display: block; width: 100%; height: auto; border-radius: 24px; }
+.tracks { padding-left: 24px; margin: 0 0 16px; }
+.tracks li { margin-bottom: 8px; }
+.watch .cta-band { margin-top: 48px; padding-top: 40px; border-top: 1px solid var(--color-divider); }
+.watch .cta-band h2 { margin-top: 0; }
+
+/* Home: Dottie & the Sparrows house cards. */
+.house-cards { display: grid; gap: 24px; align-items: center; margin-top: 28px; }
+.house-cards img { display: block; width: 100%; height: auto; border-radius: 24px; }
+.house-cards ul { padding-left: 20px; margin: 0 0 16px; }
+.house-cards li { margin-bottom: 8px; }
+.btn-soon { display: inline-flex; align-items: center; min-height: 48px; padding: 10px 22px; border-radius: 999px; border: 2px dashed var(--color-neutral-500); color: var(--color-neutral-700); font-weight: 700; cursor: default; }
+@media (min-width: 720px) { .house-cards { grid-template-columns: 1fr 1fr; } }
