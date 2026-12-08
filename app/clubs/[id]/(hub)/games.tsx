@@ -53,6 +53,12 @@ export default function GamesSection() {
     if (seq !== recapSeq.current || !mounted.current) return;
     if (result !== 'error') setSeasonRecap(result);
   }, [club.id]);
+  // A different group: drop the old group's card at once and make any read
+  // still in flight for it stale, so it can never show here.
+  useEffect(() => {
+    recapSeq.current += 1;
+    setSeasonRecap(null);
+  }, [club.id]);
 
   // Only the newest read may write state (a refocus and a pull-to-refresh
   // can overlap).

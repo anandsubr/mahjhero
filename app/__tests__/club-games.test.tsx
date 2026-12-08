@@ -306,6 +306,9 @@ describe('club Games section', () => {
       const callbacks = Array.from(new Set(useFocusEffectSpy.mock.calls.map((c) => c[0] as () => void)));
       await act(async () => {
         callbacks.forEach((cb) => cb());
+      });
+      await waitFor(() => expect(fetchSeasonRecap).toHaveBeenCalledTimes(2));
+      await act(async () => {
         await Promise.resolve();
       });
       expect(screen.getByTestId('season-card')).toBeTruthy();

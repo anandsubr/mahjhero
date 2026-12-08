@@ -100,7 +100,8 @@ export default function SeasonRecapCard({ recap }: { recap: SeasonRecap }) {
               resizeMode="cover"
               accessibilityLabel="A photo from the season"
               onError={() => setUrls((prev) => {
-                const { [p.key]: _gone, ...rest } = prev;
+                const rest = { ...prev };
+                delete rest[p.key];
                 return rest;
               })}
               testID="season-recap-photo"

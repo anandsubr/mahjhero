@@ -39,6 +39,14 @@ insert into public.club_members (club_id, profile_id, role, status, joined_at) v
   ('c6c6c6c6-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c602', 'member', 'active',  now() - interval '90 days'),
   ('c6c6c6c6-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c603', 'member', 'removed', now() - interval '90 days');
 
+-- The group photos s1's snapshot names. The image keeps only photos whose
+-- club_media row still exists.
+insert into public.club_media (club_id, kind, storage_path, file_name, mime_type, size_bytes, uploaded_by) values
+  ('c6c6c6c6-0000-0000-0000-0000000000a1', 'photo', 'c6/p2.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c601'),
+  ('c6c6c6c6-0000-0000-0000-0000000000a1', 'photo', 'c6/p3.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c601'),
+  ('c6c6c6c6-0000-0000-0000-0000000000a1', 'photo', 'c6/p4.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c601'),
+  ('c6c6c6c6-0000-0000-0000-0000000000a1', 'photo', 'c6/p5.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c601');
+
 insert into public.season_recaps (id, club_id, kind, label, period_start, period_end, stats) values
   ('5ea50000-0000-0000-0000-0000000006a1', 'c6c6c6c6-0000-0000-0000-0000000000a1', 'season', 'Fall 2026',
    '2026-09-22 13:00Z', '2026-12-21 14:00Z',

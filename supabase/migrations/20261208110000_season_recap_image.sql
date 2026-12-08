@@ -68,7 +68,8 @@ grant execute on function public.issue_season_recap_key(uuid, uuid) to service_r
  * off (as game_recap_image is, through game_recap_due_at). Otherwise
  * allowed for an active member of the snapshot's group, or a live key issued for this very snapshot (a night's
  * club-wide key and a game's key have no season_recap_id and never match).
- * The stats are the frozen snapshot, so the image matches the card.
+ * The stats are the frozen snapshot, so the image matches the card, less
+ * any photo whose club_media row has since been removed.
  */
 create function public.season_recap_image(target uuid, viewer uuid, recap_key text)
 returns jsonb
@@ -100,12 +101,23 @@ begin
     return null;
   end if;
 
+  -- Photos whose club_media row is gone (resolve_report deletes it) drop
+  -- out, stored order kept, as in season_recap_latest. No block check: on
+  -- the key path the viewer isn't known.
   return jsonb_build_object(
     'kind',       r.kind,
     'label',      r.label,
     'group_name', c.name,
     'theme_id',   c.theme_id,
-    'stats',      r.stats
+    'stats',      jsonb_set(r.stats, '{photos}', coalesce((
+      select jsonb_agg(ph.value order by ph.ord)
+        from jsonb_array_elements(coalesce(r.stats->'photos', '[]'::jsonb))
+             with ordinality as ph (value, ord)
+       where exists (
+         select 1 from public.club_media cm
+          where cm.storage_path = ph.value->>'path'
+            and cm.club_id = r.club_id
+            and cm.kind = 'photo')), '[]'::jsonb))
   );
 end;
 $$;

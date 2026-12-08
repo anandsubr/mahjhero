@@ -186,9 +186,10 @@ revoke execute on function public.season_recap_stats(uuid, timestamptz, timestam
  * puts this kind in its `never_held` default, so a member's quiet hours
  * never hold it past that; the drain runs every minute.
  *
- * A period that already has its snapshot is skipped before any stats are
- * computed, so the hourly runs after the first in each 2-day window are
- * cheap.
+ * A period that already has its snapshot (one of the same kind ending
+ * within 3 days, so a timezone change mid-window doesn't count as a new
+ * period) is skipped before any stats are computed, so the hourly runs
+ * after the first in each 2-day window are cheap.
  *
  * Each club's work runs in its own exception block: a club that fails (for
  * example a stored timezone the server no longer recognizes -- tzdata does
@@ -217,9 +218,16 @@ begin
   loop
     begin
       for b in select * from public.season_boundary_due(c.timezone, at_ts) loop
+        -- Within 3 days, not equal: a host who changes the group's
+        -- timezone inside the window moves 9am, and so period_end, and
+        -- must not get a second snapshot and a second round of alerts.
+        -- Boundaries of one kind are months apart, so this never hides a
+        -- real one.
         continue when exists (
           select 1 from public.season_recaps r
-           where r.club_id = c.id and r.kind = b.kind and r.period_end = b.period_end);
+           where r.club_id = c.id and r.kind = b.kind
+             and r.period_end between b.period_end - interval '3 days'
+                                  and b.period_end + interval '3 days');
 
         st := public.season_recap_stats(c.id, b.period_start, b.period_end);
         continue when coalesce((st->>'games')::int, 0) = 0;
@@ -298,6 +306,16 @@ select cron.schedule(
  * The newest snapshot of the group made in the last 14 days, for an active
  * member, or null. Null too while the group has recaps off: the one switch
  * covers both recaps, and off hides the card.
+ *
+ * stats.photos is rebuilt at read time from the frozen list, in its stored
+ * order, keeping only entries whose club_media row still exists (same
+ * storage_path, the snapshot's group, kind photo) and whose uploader the
+ * caller hasn't blocked. A photo removed by resolve_report then leaves the
+ * card at once, and the snapshot honors blocks as club_media_select_member
+ * does. The block check is inline against user_blocks with
+ * (select auth.uid()), as the definer readers in 20261122110000 do
+ * (fetch_thread_messages and friends); auth.uid() reads the request's JWT
+ * claims, so it is the caller even inside security definer.
  */
 create function public.season_recap_latest(target_club uuid)
 returns jsonb
@@ -311,7 +329,19 @@ as $$
            'club_id', r.club_id,
            'kind',    r.kind,
            'label',   r.label,
-           'stats',   r.stats)
+           'stats',   jsonb_set(r.stats, '{photos}', coalesce((
+             select jsonb_agg(ph.value order by ph.ord)
+               from jsonb_array_elements(coalesce(r.stats->'photos', '[]'::jsonb))
+                    with ordinality as ph (value, ord)
+              where exists (
+                select 1 from public.club_media cm
+                 where cm.storage_path = ph.value->>'path'
+                   and cm.club_id = r.club_id
+                   and cm.kind = 'photo'
+                   and not exists (
+                     select 1 from public.user_blocks ub
+                      where ub.blocker_id = (select auth.uid())
+                        and ub.blocked_id = cm.uploaded_by))), '[]'::jsonb)))
     from public.season_recaps r
     join public.clubs c on c.id = r.club_id
    where r.club_id = target_club

@@ -461,7 +461,8 @@ export function bodyFor(
 
     case 'season_recap': {
       // Written by the season-recap job (20261208090000): a season or the
-      // year has ended. Emailed to members who keep recaps on.
+      // year has ended. Emailed to every active member of a group that has
+      // its group-level Recaps switch on.
       const games = Number(row.payload.games) || 0;
       const winners = Number(row.payload.winners) || 0;
       const gamesText = `${games} ${games === 1 ? 'game' : 'games'}`;

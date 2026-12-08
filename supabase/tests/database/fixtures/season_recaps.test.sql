@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(37);
+select plan(40);
 
 /*
  * Season and year recaps (batch 4c-2): the boundary math, the stats, the
@@ -348,6 +348,19 @@ select is(
   (select count(*)::int from public.notification_outbox where kind = 'season_recap'),
   (select n from outbox_before), 'job_is_idempotent_no_new_alerts');
 
+-- The host moves the group from New York to Los Angeles inside the window:
+-- Dec 21 9am is now three hours later, a new period_end, but no second
+-- snapshot and no second round of alerts.
+update public.clubs set timezone = 'America/Los_Angeles'
+ where id = 'c5c5c5c5-0000-0000-0000-0000000000a1';
+select public.create_season_recaps_at('2026-12-21 09:30 America/Los_Angeles');
+select is(
+  (select count(*)::int from public.season_recaps where club_id = 'c5c5c5c5-0000-0000-0000-0000000000a1')
+  + (select count(*)::int from public.notification_outbox where kind = 'season_recap'),
+  1 + (select n from outbox_before), 'timezone_change_in_window_makes_no_second_recap');
+update public.clubs set timezone = 'America/New_York'
+ where id = 'c5c5c5c5-0000-0000-0000-0000000000a1';
+
 -- ---- Alerts -------------------------------------------------------------------
 
 select results_eq(
@@ -428,6 +441,52 @@ set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c504", 
 select is(public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1'), null,
   'latest_null_for_removed_member');
 reset role;
+
+-- A photo removed after the snapshot (resolve_report deletes the club_media
+-- row) leaves both the card and the image; the rest keep their order.
+delete from public.club_media where storage_path = 'club/nov.jpg';
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c502", "role": "authenticated"}';
+create temp table latest_after_removal on commit drop as
+  select public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1')->'stats'->'photos' as p;
+reset role;
+select is(
+  jsonb_build_array(
+    (select p from latest_after_removal),
+    (select public.season_recap_image(r.id, '00000000-0000-0000-0000-00000000c502', null)->'stats'->'photos'
+       from public.season_recaps r where r.club_id = 'c5c5c5c5-0000-0000-0000-0000000000a1')),
+  jsonb_build_array(
+    '[{"bucket": "club-media", "path": "club/dec.jpg"},
+      {"bucket": "club-media", "path": "club/oct3.jpg"},
+      {"bucket": "club-media", "path": "club/oct2.jpg"}]'::jsonb,
+    '[{"bucket": "club-media", "path": "club/dec.jpg"},
+      {"bucket": "club-media", "path": "club/oct3.jpg"},
+      {"bucket": "club-media", "path": "club/oct2.jpg"}]'::jsonb),
+  'removed_photo_drops_from_latest_and_image');
+
+-- Kiki blocks Dot, who uploaded oct3: Kiki's card drops it, Nell's keeps it.
+update public.club_media set uploaded_by = '00000000-0000-0000-0000-00000000c503'
+ where storage_path = 'club/oct3.jpg';
+insert into public.user_blocks (blocker_id, blocked_id)
+values ('00000000-0000-0000-0000-00000000c502', '00000000-0000-0000-0000-00000000c503');
+set local role authenticated;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c502", "role": "authenticated"}';
+create temp table latest_kiki on commit drop as
+  select public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1')->'stats'->'photos' as p;
+set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c505", "role": "authenticated"}';
+create temp table latest_nell on commit drop as
+  select public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1')->'stats'->'photos' as p;
+reset role;
+select is(
+  jsonb_build_array((select p from latest_kiki), (select p from latest_nell)),
+  jsonb_build_array(
+    '[{"bucket": "club-media", "path": "club/dec.jpg"},
+      {"bucket": "club-media", "path": "club/oct2.jpg"}]'::jsonb,
+    '[{"bucket": "club-media", "path": "club/dec.jpg"},
+      {"bucket": "club-media", "path": "club/oct3.jpg"},
+      {"bucket": "club-media", "path": "club/oct2.jpg"}]'::jsonb),
+  'blocked_uploader_photo_hidden_from_blocker');
+delete from public.user_blocks where blocker_id = '00000000-0000-0000-0000-00000000c502';
 
 update public.clubs set recaps_enabled = false where id = 'c5c5c5c5-0000-0000-0000-0000000000a1';
 set local role authenticated;
