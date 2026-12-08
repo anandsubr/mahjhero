@@ -29,6 +29,7 @@ import {
   setClubAdvanced,
   setClubCode,
   setDefaultGameMode,
+  setRecapsEnabled,
   type Club,
   type ClubRole,
 } from '../../../lib/clubs';
@@ -259,6 +260,17 @@ export default function ClubSettingsScreen() {
     patchClub({ puzzle_enabled: next });
   }
 
+  async function onToggleRecaps(next: boolean) {
+    if (!club) return;
+    setError(null);
+    const { error: toggleError } = await setRecapsEnabled(club.id, next);
+    if (toggleError) {
+      setError(toggleError);
+      return;
+    }
+    patchClub({ recaps_enabled: next });
+  }
+
   async function onToggleHostsRotate(next: boolean) {
     if (!club) return;
     setError(null);
@@ -448,6 +460,20 @@ export default function ClubSettingsScreen() {
           value={club.puzzle_enabled !== false}
           onValueChange={onTogglePuzzle}
           accessibilityLabel="Show a warm-up puzzle on game pages"
+        />
+      </View>
+
+      <View style={styles.gameModeRow}>
+        <View style={styles.flex}>
+          <Text style={styles.help}>Game recaps</Text>
+          <Text style={styles.help}>
+            The morning after each game, players see who won and what's next.
+          </Text>
+        </View>
+        <Toggle
+          value={club.recaps_enabled !== false}
+          onValueChange={onToggleRecaps}
+          accessibilityLabel="Game recaps"
         />
       </View>
 
