@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<!-- TEMPLATE: copy this folder and follow ../README.md. The guard in site.test.ts fills the tokens with sample values. -->
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>{{TITLE}} — MahjHero</title>
+<meta name="description" content="{{DESCRIPTION}}" />
+<link rel="canonical" href="https://mahjhero.com/guides/{{SLUG}}/" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23df7a55'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%232a2321'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E" />
+<meta property="og:type" content="article" />
+<meta property="og:url" content="https://mahjhero.com/guides/{{SLUG}}/" />
+<meta property="og:title" content="{{TITLE}}" />
+<meta property="og:description" content="{{DESCRIPTION}}" />
+<meta property="og:image" content="https://mahjhero.com/assets/og/{{OG}}" />
+<meta name="twitter:card" content="summary_large_image" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;600;700&display=swap" />
+<link rel="stylesheet" href="/assets/site.css" />
+<script defer src="/_vercel/insights/script.js"></script>
+</head>
+<body>
+<!-- chrome:header -->
+<header class="site-header">
+  <div class="wrap site-header-inner">
+    <a class="wordmark" href="/">Mahj<span>Hero</span></a>
+    <a class="btn-primary" href="https://app.mahjhero.com/nights/new?src={{SRC}}_header">Host a Mahj Night</a>
+  </div>
+</header>
+<!-- /chrome:header -->
+<main class="page">
+<h1>{{H1}}</h1>
+<p class="lede">{{INTRO}}</p>
+<div class="cta-row">
+  <a class="btn-secondary" href="https://app.mahjhero.com/nights/new?src={{SRC}}_top">Host a Mahj Night</a>
+</div>
+
+<div class="invite" aria-label="An example invite">
+  <img class="invite-art" src="/sparrows/img/{{ART}}" width="1400" height="1045" alt="{{ART_ALT}}" />
+  <div class="invite-body">
+    <!-- EDIT: invite preview. Copy the invite-title, invite-host and dl rows from guides/holiday-mahj-night/index.html and change the sample values. -->
+  </div>
+</div>
+<!-- EDIT: invite caption, a p.invite-caption saying it is an example invite. -->
+
+<!-- EDIT: section 1. An h2 and one or two paragraphs: when to send the invite. -->
+
+<!-- EDIT: section 2. An h2 plus a short list: tables of four and the waitlist. -->
+
+<!-- EDIT: section 3. An h2 and a paragraph: making room for beginners. -->
+
+<!-- EDIT: section 4. An h2 and a paragraph: food, or whatever this occasion needs. -->
+
+<!-- EDIT: section 5. An h2 and a paragraph: the money norm. Display only; never stakes or pots. -->
+
+<!-- EDIT: closing section. An h2 and a paragraph about keeping the group going, with a link to /faq/. -->
+
+<div class="cta-row">
+  <a class="btn-secondary" href="https://app.mahjhero.com/nights/new?src={{SRC}}_bottom">Host a Mahj Night</a>
+</div>
+</main>
+<!-- chrome:footer -->
+<footer class="site-footer">
+  <div class="wrap site-footer-inner">
+    <p class="footer-brand"><a class="wordmark" href="/">Mahj<span>Hero</span></a> keeps your mahjong table full.</p>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/how-hosting-works/">How hosting works</a>
+      <a href="/new-to-mahjong/">New to mahjong</a>
+      <a href="/themes/">Themes</a>
+      <a href="/faq/">FAQ</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+      <a href="https://apps.apple.com/us/app/mahjhero/id6815835948">Get the iPhone app</a>
+      <a href="mailto:hello@mahjhero.com">hello@mahjhero.com</a>
+    </nav>
+  </div>
+</footer>
+<!-- /chrome:footer -->
+</body>
+</html>
