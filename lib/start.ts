@@ -75,6 +75,8 @@ export async function shareAskAFriendToHost(): Promise<'shared' | 'copied' | 'fa
  */
 export function safeReturnPath(next: unknown): string | null {
   if (typeof next !== 'string' || next.length > 300) return null;
+  // The one exact exception: the create flow, with at most a source tag.
+  if (/^\/nights\/new(\?src=[a-z0-9_]{1,40})?$/.test(next)) return next;
   if (!/^\/(e|j|clubs|messages)\/[A-Za-z0-9_\-]/.test(next)) return null;
   if (/[\\\s]|\/\//.test(next)) return null;
   return next;

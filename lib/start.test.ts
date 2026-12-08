@@ -51,6 +51,15 @@ describe('safeReturnPath', () => {
     expect(safeReturnPath('/home')).toBeNull();
     expect(safeReturnPath(undefined)).toBeNull();
   });
+
+  it('safeReturnPath accepts /nights/new?src=', () => {
+    expect(safeReturnPath('/nights/new')).toBe('/nights/new');
+    expect(safeReturnPath('/nights/new?src=holiday_guide_top')).toBe('/nights/new?src=holiday_guide_top');
+    expect(safeReturnPath('/nights/new?src=<x>')).toBeNull();
+    expect(safeReturnPath('/nights/new?next=//evil')).toBeNull();
+    expect(safeReturnPath('/nights/newx')).toBeNull();
+    expect(safeReturnPath('/nights/abc')).toBeNull();
+  });
 });
 
 describe('inAppPathFromLink and Mahj Night links', () => {

@@ -1,5 +1,6 @@
-import { Redirect, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { track } from '@vercel/analytics';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '../../components/Text';
 import ErrorBanner from '../../components/ErrorBanner';
@@ -21,6 +22,7 @@ import {
   formStyles,
 } from '../../components/GameForm';
 import Screen from '../../components/Screen';
+import { readSrc, recallSrc } from '../../lib/marketing-source';
 import { createMahjNight, type MoneyNorm } from '../../lib/mahj-nights';
 import { fetchMyClubs, fetchMyRoles } from '../../lib/clubs';
 import { DEFAULT_THEME_ID, PICKER_THEMES } from '../../lib/themes';
@@ -46,6 +48,9 @@ const MONEY_OPTIONS: { value: MoneyNorm; label: string }[] = [
 export default function NewMahjNightScreen() {
   const { session, loading } = useSession();
   const router = useRouter();
+  const params = useLocalSearchParams<{ src?: string | string[] }>();
+  const querySrc = readSrc(params.src);
+  const [src] = useState(() => querySrc ?? recallSrc());
   const [today] = useState(() => dateToDateString(new Date()));
   const [name, setName] = useState('');
   const [date, setDate] = useState(today);
@@ -80,6 +85,19 @@ export default function NewMahjNightScreen() {
     };
   }, [session?.user.id]);
   const [error, setError] = useState<string | null>(null);
+  // Once per visit, and only for someone who is signed in (a signed-out
+  // visitor is sent to sign in first and comes back here).
+  const signedIn = !!session;
+  const started = useRef(false);
+  useEffect(() => {
+    if (!signedIn || started.current) return;
+    started.current = true;
+    try {
+      track('create_started', { src: src ?? 'direct' });
+    } catch {
+      // Analytics must never get in the way of hosting.
+    }
+  }, [signedIn, src]);
 
   if (loading) {
     return (
@@ -88,7 +106,11 @@ export default function NewMahjNightScreen() {
       </Screen>
     );
   }
-  if (!session) return <Redirect href="/sign-in" />;
+  if (!session) {
+    // Keep the source tag through sign-in (sign-in honours ?next=).
+    const next = querySrc ? `/nights/new?src=${querySrc}` : null;
+    return <Redirect href={(next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in') as never} />;
+  }
 
   const canCreate = address.trim().length > 0;
 
@@ -114,6 +136,7 @@ export default function NewMahjNightScreen() {
       sets,
       money,
       moneyNote,
+      source: src,
     });
     setSaving(false);
     if (createError || !data) {

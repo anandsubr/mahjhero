@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Analytics } from '@vercel/analytics/react';
 import InAppBrowserBanner from '../components/InAppBrowserBanner';
+import { readSrc, rememberSrc } from '../lib/marketing-source';
 import { useAuthDeepLink } from '../lib/auth-deep-link';
 import { installFocusRing } from '../lib/focus-ring';
 import { SessionProvider } from '../lib/session';
@@ -30,6 +31,16 @@ SplashScreen.preventAutoHideAsync().catch(() => {
 
 // The web keyboard-focus ring (lib/focus-ring.ts); a no-op on native.
 installFocusRing();
+
+// A marketing-site link (?src=home_hero) can land on any route, and an OAuth
+// sign-in loses the query string, so remember the tag on web. Never throws.
+if (Platform.OS === 'web') {
+  try {
+    rememberSrc(readSrc(new URLSearchParams(window.location.search).get('src')));
+  } catch {
+    // Not worth failing startup over.
+  }
+}
 
 export default function RootLayout() {
   // Mounted at the root so an OAuth redirect (or an already-sent magic-link

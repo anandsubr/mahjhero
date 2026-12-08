@@ -79,6 +79,19 @@ describe('createMahjNight', () => {
     }));
   });
 
+  it('passes source through, null when absent', async () => {
+    rpc.mockResolvedValue({ data: { club_id: 'c1', event_id: 'e1', link_token: 't' }, error: null });
+    const base = {
+      name: '', date: '2026-12-04', startTime: '19:00', durationMinutes: 180,
+      address: 'x', area: '', tables: 2, themeId: 'jade',
+      beginnersWelcome: true, note: '', sets: 2, money: 'none' as const, moneyNote: '',
+    };
+    await createMahjNight({ ...base, source: 'home_hero' });
+    expect(rpc.mock.calls.at(-1)![1]).toMatchObject({ source: 'home_hero' });
+    await createMahjNight(base);
+    expect(rpc.mock.calls.at(-1)![1]).toMatchObject({ source: null });
+  });
+
   it('turns a past start into a sentence', async () => {
     rpc.mockResolvedValue({ data: null, error: { message: 'that start time has already passed' } });
     const result = await createMahjNight({
