@@ -1,10 +1,14 @@
 /**
+ * Handler shape: `export default { fetch(request) }` is the documented
+ * Web Standard form for functions under /api in any framework (or none):
+ * https://vercel.com/docs/functions/functions-api-reference#fetch-web-standard
+ *
  * POST /api/subscribe: stores a hosting-tips sign-up in Resend.
  *
  * Resend contract (checked 2026-12-08):
  *   https://resend.com/docs/api-reference/contacts/create-contact
  *   POST https://api.resend.com/contacts, Bearer auth, JSON body
- *   { email, unsubscribed, segments: [{ id }] }; success is a JSON
+ *   { email, segments: [{ id }] }; success is a JSON
  *   { object: "contact", id }. Resend's former "audiences" are now
  *   "segments" (https://resend.com/docs/dashboard/segments/migrating-from-audiences-to-segments),
  *   so RESEND_AUDIENCE_ID is passed as a segment id. The older
@@ -55,48 +59,56 @@ export async function handle(
   env: Env,
   fetchImpl: typeof fetch = fetch,
 ): Promise<Response> {
-  if (req.method !== 'POST') return json(405, { ok: false, error: 'method' });
-
-  const raw = await req.text();
-  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) {
-    return json(413, { ok: false, error: 'too_large' });
+  if (req.method !== 'POST') {
+    const res = json(405, { ok: false, error: 'method' });
+    res.headers.set('Allow', 'POST');
+    return res;
   }
 
+  // Reply mode comes from the Content-Type alone, so every later failure
+  // (including 413) answers a plain form post with a redirect, not JSON.
   const isForm = (req.headers.get('content-type') ?? '').includes('application/x-www-form-urlencoded');
+  const done = (ok: boolean, status: number, error?: string): Response =>
+    isForm ? redirect(ok ? FORM_OK : FORM_FAIL) : json(status, ok ? { ok: true } : { ok: false, error });
+
+  const declared = Number(req.headers.get('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) return done(false, 413, 'too_large');
+
+  const raw = await req.text();
+  if (new TextEncoder().encode(raw).length > MAX_BODY_BYTES) return done(false, 413, 'too_large');
+
   let fields: { email?: unknown; website?: unknown; src?: unknown } = {};
   try {
     fields = isForm ? Object.fromEntries(new URLSearchParams(raw)) : JSON.parse(raw);
   } catch {
     fields = {};
   }
-  if (fields === null || typeof fields !== 'object') fields = {};
+  if (fields === null || typeof fields !== 'object' || Array.isArray(fields)) fields = {};
 
-  const done = (ok: boolean, status: number, error?: string): Response =>
-    isForm ? redirect(ok ? FORM_OK : FORM_FAIL) : json(status, ok ? { ok: true } : { ok: false, error });
+  // Honeypot first: bots fill the hidden field. Pretend success whatever the
+  // email looks like, and store nothing.
+  if (typeof fields.website === 'string' && fields.website !== '') return done(true, 200);
 
   const email = typeof fields.email === 'string' ? fields.email.trim().toLowerCase() : '';
   if (!isValidEmail(email)) return done(false, 400, 'email');
 
-  // Honeypot: bots fill the hidden field. Pretend success, store nothing.
-  if (typeof fields.website === 'string' && fields.website !== '') return done(true, 200);
-
-  if (!env.RESEND_API_KEY || !env.RESEND_AUDIENCE_ID) {
-    console.error('subscribe: Resend is not configured');
+  const missing = (['RESEND_API_KEY', 'RESEND_AUDIENCE_ID'] as const).filter((k) => !env[k]);
+  if (missing.length > 0) {
+    console.error(`subscribe: missing env ${missing.join(', ')}`);
     return done(false, 502, 'upstream');
   }
 
   try {
+    // No `unsubscribed` field: new contacts default to subscribed, and if
+    // Resend upserts an existing contact we must not re-subscribe someone
+    // who opted out.
     const res = await fetchImpl(RESEND_URL, {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${env.RESEND_API_KEY}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        email,
-        unsubscribed: false,
-        segments: [{ id: env.RESEND_AUDIENCE_ID }],
-      }),
+      body: JSON.stringify({ email, segments: [{ id: env.RESEND_AUDIENCE_ID }] }),
     });
     if (res.ok || (await alreadyExists(res))) return done(true, 200);
     console.error(`subscribe: Resend answered ${res.status}`);
