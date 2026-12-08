@@ -280,3 +280,25 @@ describe('markNotificationsRead', () => {
     expect(error).toBeTruthy();
   });
 });
+
+describe('describeNotification: kinds this build does not know', () => {
+  // Shipped iOS builds can't be updated over the air, so the server sends kinds
+  // (season_recap, ...) added after the build. They must not throw.
+  it('falls back to a generic card instead of throwing', () => {
+    const unknown = row({ kind: 'season_recap' as unknown as NotificationRow['kind'] });
+    expect(() => describeNotification(unknown)).not.toThrow();
+    expect(describeNotification(unknown)).toEqual({
+      headline: 'Update',
+      detail: 'Riverside Mah Jongg',
+      href: '/alerts',
+    });
+  });
+
+  it('uses an empty detail when the row has no group name', () => {
+    const unknown = row({
+      kind: 'some_future_kind' as unknown as NotificationRow['kind'],
+      club_name: null as unknown as string,
+    });
+    expect(describeNotification(unknown).detail).toBe('');
+  });
+});

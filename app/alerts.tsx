@@ -151,7 +151,7 @@ export default function AlertsScreen() {
  */
 function NotificationCard({ row }: { row: NotificationRow }) {
   const router = useRouter();
-  const { headline, detail, href } = describeNotification(row);
+  const { headline, detail, href } = describeSafely(row);
 
   return (
     <Card>
@@ -175,6 +175,17 @@ function NotificationCard({ row }: { row: NotificationRow }) {
       </Pressable>
     </Card>
   );
+}
+
+/** One bad row must not take the whole feed down (installed builds can't be
+ *  patched over the air), so a describe failure falls back to a generic card. */
+function describeSafely(row: NotificationRow) {
+  try {
+    return describeNotification(row);
+  } catch (cause) {
+    console.error('describeNotification failed', row.kind, cause);
+    return { headline: 'Update', detail: row.club_name ?? '', href: '/alerts' };
+  }
 }
 
 const styles = StyleSheet.create({
