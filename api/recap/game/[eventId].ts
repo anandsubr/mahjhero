@@ -21,8 +21,8 @@ import { loadWideArt } from '../../_theme-art';
  * The 1080×1920 (story-sized) recap image for a regular group game (batch
  * 4c-1), drawn like the Mahj Night's (api/recap/[token].ts) from the
  * group's theme: the theme's artwork, the group's name and the date, the
- * milestone lines, one photo, who won ("<Name> · N wins" -- wins only, no
- * rank or points), the next game and MahjHero at the foot.
+ * first three milestone lines, one photo, who won ("<Name> · N wins" --
+ * wins only, no rank or points), the next game and MahjHero at the foot.
  *
  * Only for the people who may see the recap: the caller's `k` (a key for
  * this one game, from the night-recap function's `game_key` action) is

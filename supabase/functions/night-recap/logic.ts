@@ -149,8 +149,8 @@ export function shapeRecap(raw: Record<string, unknown>, photoUrls: string[]): R
 /**
  * game_recap_image's row plus the signed URL for its photo, cut to the
  * fields the image needs: one photo, the top three winners by wins (never
- * points), the milestone lines and the next game. Storage paths never leave
- * this function.
+ * points), the first three milestone lines and the next game. Storage paths
+ * never leave this function.
  */
 export function shapeGameRecap(raw: Record<string, unknown>, photoUrls: string[]): GameRecap {
   const winners = (Array.isArray(raw.winners) ? raw.winners : [])
@@ -158,9 +158,11 @@ export function shapeGameRecap(raw: Record<string, unknown>, photoUrls: string[]
     .map((w) => ({ name: str(w.name), wins: num(w.wins) }))
     .filter((w) => w.name.length > 0 && w.wins > 0)
     .slice(0, 3);
-  const milestones = (Array.isArray(raw.milestones) ? raw.milestones : []).filter(
-    (m): m is string => typeof m === 'string' && m.length > 0,
-  );
+  // The first three lines only: more would push the story image past 1920px.
+  // The in-app card reads game_recap directly and shows them all.
+  const milestones = (Array.isArray(raw.milestones) ? raw.milestones : [])
+    .filter((m): m is string => typeof m === 'string' && m.length > 0)
+    .slice(0, 3);
   const next = raw.next_game && typeof raw.next_game === 'object' ? (raw.next_game as Record<string, unknown>) : null;
   const nextStart = next ? str(next.starts_at) : '';
   return {

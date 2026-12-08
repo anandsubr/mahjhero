@@ -205,6 +205,11 @@ describe('shapeGameRecap', () => {
     });
   });
 
+  it('keeps the first three milestone lines so the image stays within 1920px', () => {
+    const lines = ['One', 'Two', 'Three', 'Four', 'Five'];
+    expect(shapeGameRecap({ ...raw, milestones: lines }, []).milestones).toEqual(['One', 'Two', 'Three']);
+  });
+
   it('never passes on a storage path', () => {
     const r = shapeGameRecap(raw, ['c1/a.jpg']);
     expect(r.photos).toEqual([]);
