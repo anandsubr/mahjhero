@@ -26,7 +26,8 @@ export type OutboxKind =
   | 'join_request'
   | 'host_turn'
   | 'event_date_moved'
-  | 'game_recap';
+  | 'game_recap'
+  | 'season_recap';
 
 /** One row of fetch_my_notifications() -- the RPC's own returns table (...)
  *  shape, column for column. */
@@ -125,6 +126,14 @@ function payloadText(row: NotificationRow, key: string): string {
 
 function unhandledKind(kind: never): never {
   throw new Error(`describeNotification: unhandled kind: ${String(kind)}`);
+}
+
+/** "Fall 2026" becomes "Your fall recap"; the year recap keeps its own label. */
+function seasonRecapHeadline(payload: Record<string, unknown>): string {
+  if (payload.kind === 'year') return 'Your year of mahj';
+  const label = typeof payload.label === 'string' ? payload.label.trim() : '';
+  const season = label.split(/\s+/)[0]?.toLowerCase();
+  return season ? `Your ${season} recap` : 'Your recap';
 }
 
 export function describeNotification(
@@ -311,6 +320,21 @@ export function describeNotification(
         headline: 'Your game recap',
         detail: `${row.club_name}: who won and what's next.`,
         href: href(row),
+      };
+    }
+
+    case 'season_recap': {
+      // Written by the season-recap job (20261208090000): a season or the
+      // year has ended. The payload carries the label and the two counts.
+      const games = Number(row.payload.games) || 0;
+      const winners = Number(row.payload.winners) || 0;
+      const gamesText = `${games} ${games === 1 ? 'game' : 'games'}`;
+      const winnersText =
+        winners > 0 ? `, ${winners} different ${winners === 1 ? 'winner' : 'winners'}` : '';
+      return {
+        headline: seasonRecapHeadline(row.payload),
+        detail: `${row.club_name}: ${gamesText}${winnersText}.`,
+        href: `/clubs/${row.club_id}/games`,
       };
     }
 

@@ -1019,8 +1019,8 @@ test.describe('signed in', () => {
         await expect(page.getByRole('button', { name: 'Venues' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Import a roster from a spreadsheet' })).toBeVisible();
         // Batch 4c-1: the recaps switch, on by default.
-        await expect(page.getByText('Game recaps', { exact: true })).toBeVisible();
-        await expect(page.getByRole('switch', { name: 'Game recaps' })).toBeChecked();
+        await expect(page.getByText('Recaps', { exact: true })).toBeVisible();
+        await expect(page.getByRole('switch', { name: 'Recaps' })).toBeChecked();
         await captureScreen(page, vp, `club-settings-${vp.name}.png`, CLUB_CODE_MASK);
       });
 

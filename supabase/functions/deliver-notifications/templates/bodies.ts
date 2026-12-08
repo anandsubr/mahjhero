@@ -451,6 +451,30 @@ export function bodyFor(
       };
     }
 
+    case 'season_recap': {
+      // Written by the season-recap job (20261208090000): a season or the
+      // year has ended. Emailed to members who keep recaps on.
+      const games = Number(row.payload.games) || 0;
+      const winners = Number(row.payload.winners) || 0;
+      const gamesText = `${games} ${games === 1 ? 'game' : 'games'}`;
+      const winnersText =
+        winners > 0 ? `, ${winners} different ${winners === 1 ? 'winner' : 'winners'}` : '';
+      let headline = 'Your recap';
+      if (row.payload.kind === 'year') {
+        headline = 'Your year of mahj';
+      } else {
+        const season = payloadText(row, 'label').split(/\s+/)[0]?.toLowerCase();
+        if (season) headline = `Your ${season} recap`;
+      }
+      return {
+        subject: headline,
+        headline,
+        paragraphs: [`${row.club_name}: ${gamesText}${winnersText}.`],
+        cta: { label: 'See the recap', url: `${appUrl}/clubs/${row.club_id}/games` },
+        footerNote: needAFourthFooter,
+      };
+    }
+
     default:
       return unhandledKind(row.kind);
   }

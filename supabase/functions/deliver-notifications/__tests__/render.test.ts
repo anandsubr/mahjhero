@@ -57,6 +57,7 @@ const ALL_KINDS: OutboxKind[] = [
   'host_turn',
   'event_date_moved',
   'game_recap',
+  'season_recap',
 ];
 
 describe('renderMessage', () => {
@@ -131,6 +132,7 @@ describe('renderMessage', () => {
     { kind: 'host_turn', field: 'subject', phrase: 'Your turn to host' },
     { kind: 'event_date_moved', field: 'subject', phrase: 'has moved' },
     { kind: 'game_recap', field: 'subject', phrase: 'Your game recap' },
+    { kind: 'season_recap', field: 'subject', phrase: 'recap' },
   ];
 
   it.each(DISTINGUISHING_CONTENT)(
@@ -188,6 +190,27 @@ describe('renderMessage', () => {
     expect(message.subject).toBe('Your invite to Tuesday night was withdrawn');
     expect(message.text).toContain(`${APP}/clubs/${r.club_id}`);
     expect(message.text).not.toContain(`/events/${r.event_id}`);
+  });
+
+  it('season_recap: headline from the label, detail with singulars, links to the Games tab', () => {
+    const r = row({
+      kind: 'season_recap',
+      payload: { season_recap_id: 's1', kind: 'season', label: 'Fall 2026', games: 1, winners: 1 },
+    });
+    const message = renderMessage(r, APP);
+    expect(message.subject).toBe('Your fall recap');
+    expect(message.text).toContain(`${r.club_name}: 1 game, 1 different winner.`);
+    expect(message.text).toContain('See the recap');
+    expect(message.text).toContain(`${APP}/clubs/${r.club_id}/games`);
+    const year = renderMessage(
+      row({
+        kind: 'season_recap',
+        payload: { season_recap_id: 's2', kind: 'year', label: 'Your year of mahj', games: 9, winners: 0 },
+      }),
+      APP,
+    );
+    expect(year.subject).toBe('Your year of mahj');
+    expect(year.text).toContain(`${r.club_name}: 9 games.`);
   });
 
   it('asks the member to host and links to the game', () => {

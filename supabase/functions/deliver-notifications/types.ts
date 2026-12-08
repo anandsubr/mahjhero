@@ -27,7 +27,8 @@ export type OutboxKind =
   | 'join_request'
   | 'host_turn'
   | 'event_date_moved'
-  | 'game_recap';
+  | 'game_recap'
+  | 'season_recap';
 
 export type RenderRow = {
   id: string;
