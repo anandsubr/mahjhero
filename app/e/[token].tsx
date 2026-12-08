@@ -9,6 +9,7 @@ import ThemeArt from '../../components/night/ThemeArt';
 import RsvpForm from '../../components/night/RsvpForm';
 import HostPanel from '../../components/night/HostPanel';
 import EventHeader from '../../components/night/EventHeader';
+import MadeWithFooter from '../../components/night/MadeWithFooter';
 import RecapCard from '../../components/night/RecapCard';
 import WarmUpCard from '../../components/WarmUpCard';
 import DatePollCard from '../../components/game/DatePollCard';
@@ -360,6 +361,8 @@ export default function EventPageScreen() {
           )}
         </View>
       ) : null}
+
+      {!isHost ? <MadeWithFooter /> : null}
     </Screen>
   );
 }

@@ -20,7 +20,7 @@ import type { OAuthProvider } from '../lib/auth';
 import { openLegal } from '../lib/legal';
 import { GENERIC_ERROR } from '../lib/constants';
 import { useSession } from '../lib/session';
-import { safeReturnPath } from '../lib/start';
+import { NEXT_KEY, safeReturnPath } from '../lib/start';
 import { colors, space, type } from '../lib/theme';
 
 const PROVIDER_LABEL: Record<OAuthProvider, string> = {
@@ -172,6 +172,16 @@ export default function SignIn() {
     // otherwise a stale message sits under a button that is now working.
     setError(null);
     setPendingProvider(provider);
+    // Web OAuth lands on /auth/callback, which loses ?next=. Park the
+    // destination for the callback to pick up.
+    if (Platform.OS === 'web') {
+      try {
+        const dest = safeReturnPath(next);
+        if (dest) sessionStorage.setItem(NEXT_KEY, dest);
+      } catch {
+        // Storage blocked: the member just lands on the home screen.
+      }
+    }
     try {
       const { error: providerError } = await (provider === 'apple' && Platform.OS === 'ios'
         ? signInWithApple()

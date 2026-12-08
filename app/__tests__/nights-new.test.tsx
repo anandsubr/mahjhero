@@ -1,11 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import NewMahjNightScreen from '../nights/new';
+import { rememberSrc } from '../../lib/marketing-source';
 
 const push = vi.fn();
 const replace = vi.fn();
 
+const PARAMS: { src?: string | string[] } = {};
+const track = vi.fn();
+vi.mock('@vercel/analytics', () => ({ track: (...a: unknown[]) => track(...a) }));
+
 vi.mock('expo-router', () => ({
+  useLocalSearchParams: () => PARAMS,
   Redirect: ({ href }: { href: string }) => <div data-testid="redirect" data-href={href} />,
   useRouter: () => ({ push, replace }),
 }));
@@ -24,6 +30,8 @@ vi.mock('../../lib/mahj-nights', async (importOriginal) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
+  delete PARAMS.src;
   SESSION.session = { user: { id: 'me' } };
   createMahjNight.mockResolvedValue({
     data: { clubId: 'c1', eventId: 'e1', linkToken: 'tok_abcdefghijklmnopqrstuvwx' },
@@ -95,6 +103,71 @@ describe('Host a Mahj Night', () => {
   it('sends a signed-out visitor to sign in', () => {
     SESSION.session = null;
     render(<NewMahjNightScreen />);
-    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe('/sign-in');
+    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
+      '/sign-in?next=%2Fnights%2Fnew',
+    );
+    expect(track).not.toHaveBeenCalled();
+  });
+
+  it('nights new redirects to sign-in with next', () => {
+    SESSION.session = null;
+    PARAMS.src = 'home_hero';
+    render(<NewMahjNightScreen />);
+    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
+      '/sign-in?next=%2Fnights%2Fnew%3Fsrc%3Dhome_hero',
+    );
+  });
+
+  it('keeps next=/nights/new when the source is junk', () => {
+    SESSION.session = null;
+    PARAMS.src = '<script>';
+    render(<NewMahjNightScreen />);
+    expect(screen.getByTestId('redirect').getAttribute('data-href')).toBe(
+      '/sign-in?next=%2Fnights%2Fnew',
+    );
+  });
+
+  it('re-resolves the source at submit time', async () => {
+    render(<NewMahjNightScreen />);
+    rememberSrc('late_tag');
+    expect((await submit()).source).toBe('late_tag');
+  });
+
+  async function submit() {
+    fireEvent.change(screen.getByLabelText('Address'), { target: { value: '12 Oak Lane' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create the night' }));
+    await waitFor(() => expect(createMahjNight).toHaveBeenCalled());
+    return createMahjNight.mock.calls[0][0];
+  }
+
+  it('create passes source from the query', async () => {
+    PARAMS.src = 'home_hero';
+    render(<NewMahjNightScreen />);
+    expect((await submit()).source).toBe('home_hero');
+  });
+
+  it('create passes the remembered source when the query has none', async () => {
+    rememberSrc('holiday_guide_top');
+    render(<NewMahjNightScreen />);
+    expect((await submit()).source).toBe('holiday_guide_top');
+  });
+
+  it('create passes null with no source at all, and drops junk', async () => {
+    PARAMS.src = '<script>';
+    render(<NewMahjNightScreen />);
+    expect((await submit()).source).toBeNull();
+  });
+
+  it('create_started fires once with src', () => {
+    PARAMS.src = 'home_hero';
+    const { rerender } = render(<NewMahjNightScreen />);
+    rerender(<NewMahjNightScreen />);
+    expect(track).toHaveBeenCalledTimes(1);
+    expect(track).toHaveBeenCalledWith('create_started', { src: 'home_hero' });
+  });
+
+  it('create_started reports direct when there is no source', () => {
+    render(<NewMahjNightScreen />);
+    expect(track).toHaveBeenCalledWith('create_started', { src: 'direct' });
   });
 });

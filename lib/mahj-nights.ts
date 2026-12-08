@@ -115,6 +115,8 @@ export type NewMahjNight = {
   sets: number;
   money: MoneyNorm;
   moneyNote: string;
+  /** Where the host came from (the site's ?src= tag); the server drops bad values. */
+  source?: string | null;
 };
 
 export type CreatedNight = { clubId: string; eventId: string; linkToken: string };
@@ -146,6 +148,7 @@ export async function createMahjNight(
     sets: night.sets,
     money: night.money,
     money_text: night.money === 'host_choice' ? night.moneyNote : '',
+    source: night.source ?? null,
   });
   if (error || !data) {
     console.error('createMahjNight failed', error);
