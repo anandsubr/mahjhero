@@ -239,3 +239,100 @@ end;
 $$;
 revoke execute on function public.game_recap_image(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function public.game_recap_image(uuid, uuid, text) to service_role;
+
+-- ---------------------------------------------------------------------------
+-- night_recap: a game key never opens a Mahj Night recap
+-- ---------------------------------------------------------------------------
+
+/*
+ * As in 20261130100000, with one change: only a club-wide key (event_id
+ * null, from issue_recap_key) is accepted. A group made from a Mahj Night
+ * keeps its link_token, so without this a key issued for one of its games
+ * would open the night's recap too.
+ */
+create or replace function public.night_recap(token text, secret text, viewer uuid, recap_key text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  n record;
+  c public.clubs%rowtype;
+  e public.events%rowtype;
+  allowed boolean := false;
+  host_name text;
+begin
+  select * into n from public.night_by_token(token);
+  if n.club_id is null then
+    return null;
+  end if;
+  if secret is not null and length(secret) >= 20 and exists (
+    select 1 from public.event_rsvps r
+     where r.event_id = n.event_id and r.rsvp_secret = secret and r.status = 'going') then
+    allowed := true;
+  elsif viewer is not null and exists (
+    select 1 from public.club_members m
+     where m.club_id = n.club_id and m.profile_id = viewer and m.status = 'active') then
+    allowed := true;
+  elsif recap_key is not null and exists (
+    select 1 from public.recap_keys k
+     where k.key = recap_key and k.club_id = n.club_id and k.event_id is null
+       and k.expires_at > now()) then
+    allowed := true;
+  end if;
+  if not allowed then
+    return null;
+  end if;
+
+  select * into c from public.clubs where id = n.club_id;
+  select * into e from public.events where id = n.event_id;
+  select public.first_name(p.display_name) into host_name
+    from public.club_members m join public.profiles p on p.id = m.profile_id
+   where m.club_id = c.id and m.role = 'host' and m.status = 'active'
+   order by m.joined_at limit 1;
+
+  return jsonb_build_object(
+    'title',       coalesce(e.title, c.name),
+    'starts_at',   e.starts_at,
+    'timezone',    c.timezone,
+    'theme_id',    c.theme_id,
+    'host_first_name', coalesce(host_name, ''),
+    'group_name',  case when c.kind = 'group' then c.name end,
+    'winners', (
+      select coalesce(jsonb_agg(w order by w->>'wins' desc, w->>'points' desc), '[]'::jsonb) from (
+        select jsonb_build_object(
+                 'name', public.first_name(p.display_name),
+                 'wins', count(*),
+                 'points', sum(tr.points)) as w
+          from public.table_rounds tr
+          join public.profiles p on p.id = tr.winner_profile_id
+         where tr.event_id = e.id
+         group by p.id, p.display_name
+         order by count(*) desc, sum(tr.points) desc
+         limit 3
+      ) ws
+    ),
+    'photos', (
+      select coalesce(jsonb_agg(jsonb_build_object('bucket', bucket, 'path', path) order by created_at desc), '[]'::jsonb)
+        from (
+          (select 'club-media' as bucket, cm.storage_path as path, cm.created_at
+             from public.club_media cm
+            where cm.club_id = c.id and cm.kind = 'photo'
+            order by cm.created_at desc limit 3)
+          union all
+          (select 'message-images', a.storage_path, a.created_at
+             from public.message_attachments a
+             join public.message_threads t on t.id = a.thread_id
+            where t.club_id = c.id and t.event_id is null
+            order by a.created_at desc limit 3)
+        ) ph
+       where ph.path is not null
+       limit 3
+    )
+  );
+end;
+$$;
+revoke execute on function public.night_recap(text, text, uuid, text) from public, anon, authenticated;
+grant execute on function public.night_recap(text, text, uuid, text) to service_role;

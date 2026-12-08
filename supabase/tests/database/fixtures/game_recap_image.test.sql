@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(19);
+select plan(21);
 
 /*
  * The game recap's share image (batch 4c-1): issue_game_recap_key and
@@ -194,12 +194,12 @@ select is(
   null, 'expired_game_key_rejected');
 
 -- issue_recap_key (the night's) still writes a club-scoped row.
-create temp table night (link_token text) on commit drop;
+create temp table night (club_id uuid, link_token text) on commit drop;
 grant all on night to authenticated;
 set local role authenticated;
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c401", "role": "authenticated"}';
 insert into night
-select r->>'link_token'
+select (r->>'club_id')::uuid, r->>'link_token'
   from public.create_mahj_night('Image Night', current_date + 7, '19:00', 180, '1 Elm St', '', 1, 'jade', false,
     '', 'America/New_York') r;
 reset role;
@@ -209,6 +209,28 @@ select ok(
   (select rk.event_id is null and rk.club_id is not null
      from public.recap_keys rk where rk.key = (select k from keys where name = 'issued_night')),
   'night_key_rows_have_no_event');
+
+-- The night becomes a group and plays a regular game, now due. Its
+-- link_token still opens the night's recap -- but never with a game key.
+update public.clubs set kind = 'group' where id = (select club_id from night);
+insert into public.events (id, club_id, title, venue_id, starts_at, ends_at, status, game_mode, host_id, created_by)
+select '9e000000-0000-0000-0000-0000000004b1', club_id, 'After the night', '5e000000-0000-0000-0000-0000000004a1',
+       now() - interval '2 days 3 hours', now() - interval '2 days',
+       'published', 'open_play', null, '00000000-0000-0000-0000-00000000c401'
+  from night;
+select pg_temp.book('9e000000-0000-0000-0000-0000000004b1', '00000000-0000-0000-0000-00000000c401');
+insert into keys
+select 'converted_game',
+       public.issue_game_recap_key('9e000000-0000-0000-0000-0000000004b1', '00000000-0000-0000-0000-00000000c401');
+
+select isnt(
+  public.night_recap((select link_token from night), null, null, (select k from keys where name = 'issued_night')),
+  null, 'night_key_still_opens_night_recap');
+select ok(
+  (select k from keys where name = 'converted_game') is not null
+  and public.night_recap((select link_token from night), null, null,
+        (select k from keys where name = 'converted_game')) is null,
+  'game_key_does_not_open_night_recap_of_converted_group');
 
 -- ---- Privileges ------------------------------------------------------------
 select ok(
