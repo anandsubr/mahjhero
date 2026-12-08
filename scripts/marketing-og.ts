@@ -9,7 +9,7 @@
  * node_modules/@expo-google-fonts) are inlined as data URLs, so the render
  * needs no network and never falls back to Georgia.
  *
- * Writes marketing/assets/og/{home,holiday,faq,how-hosting,new-to-mahjong,themes,sparrows,privacy,terms}.png.
+ * Writes marketing/assets/og/{home,holiday,faq,how-hosting,new-to-mahjong,themes,sparrows,watch,privacy,terms}.png.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -90,6 +90,15 @@ const CARDS: Card[] = [
     title: 'Dottie & the Sparrows',
     line: 'Every card is an episode.',
     art: 'lineup.webp',
+    fit: 'contain',
+    plate: '#faf2e0',
+  },
+  {
+    file: 'watch',
+    eyebrow: 'On YouTube',
+    title: 'A Very Merry Mahjong',
+    line: 'Six Christmas carols for the mahjong table.',
+    art: 'christmas.webp',
     fit: 'contain',
     plate: '#faf2e0',
   },
