@@ -47,7 +47,42 @@ export async function fetchRecapKey(token: string): Promise<string | null> {
   }
 }
 
+/**
+ * The game recap's share image (batch 4c-1), drawn by
+ * api/recap/game/[eventId].ts. Always carries a key for the one game, from
+ * fetchGameRecapKey: `${origin}/api/recap/game/<eventId>?k=<key>`.
+ */
+export function gameRecapImageUrl(eventId: string, key: string): string {
+  const query = new URLSearchParams({ k: key });
+  return `${appOrigin()}/api/recap/game/${encodeURIComponent(eventId)}?${query.toString()}`;
+}
+
+/**
+ * A short-lived key for a game recap's image. Null when this account may
+ * not see the recap, or it isn't due yet (403), or on failure.
+ */
+export async function fetchGameRecapKey(eventId: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('night-recap', {
+      method: 'POST',
+      body: { action: 'game_key', event: eventId },
+    });
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status;
+      if (status !== 403) console.error('fetchGameRecapKey failed', error);
+      return null;
+    }
+    const key = (data as { key?: unknown } | null)?.key;
+    return typeof key === 'string' && key ? key : null;
+  } catch (cause) {
+    console.error('fetchGameRecapKey failed', cause);
+    return null;
+  }
+}
+
 const FILE_NAME = 'mahj-night-recap.png';
+/** The file name a game recap's image is shared or saved under. */
+export const GAME_RECAP_FILE_NAME = 'game-recap.png';
 
 type WebShareNavigator = Navigator & {
   canShare?: (data: { files?: File[] }) => boolean;
@@ -75,12 +110,17 @@ export function canShareImage(): boolean {
 export type ShareOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';
 
 /**
- * Share the recap image. On web the image file goes to navigator.share when
+ * Share a recap image, as `fileName` (a game recap passes
+ * GAME_RECAP_FILE_NAME). On web the image file goes to navigator.share when
  * the browser takes files, else it is downloaded. On native the image opens
  * in the browser to save from there -- never shared as a link, because the
  * URL carries the viewer's own credential.
  */
-export async function shareRecap(url: string, title?: string): Promise<ShareOutcome> {
+export async function shareRecap(
+  url: string,
+  title?: string,
+  fileName: string = FILE_NAME,
+): Promise<ShareOutcome> {
   if (Platform.OS !== 'web') {
     try {
       await Linking.openURL(url);
@@ -100,7 +140,7 @@ export async function shareRecap(url: string, title?: string): Promise<ShareOutc
   }
 
   const nav = (globalThis as { navigator?: WebShareNavigator }).navigator;
-  const file = typeof File !== 'undefined' ? new File([blob], FILE_NAME, { type: 'image/png' }) : null;
+  const file = typeof File !== 'undefined' ? new File([blob], fileName, { type: 'image/png' }) : null;
   if (file && nav && typeof nav.share === 'function' && nav.canShare?.({ files: [file] })) {
     try {
       await nav.share({ files: [file], title });
@@ -115,7 +155,7 @@ export async function shareRecap(url: string, title?: string): Promise<ShareOutc
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = href;
-    a.download = FILE_NAME;
+    a.download = fileName;
     document.body.appendChild(a);
     a.click();
     a.remove();

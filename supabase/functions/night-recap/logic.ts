@@ -6,7 +6,7 @@
 /** Signed photo URLs live this long: enough to draw the image, no more. */
 export const PHOTO_URL_TTL_SECONDS = 600;
 
-/** The only buckets night_recap may point at. Anything else is dropped. */
+/** The only buckets night_recap and game_recap_image may point at. Anything else is dropped. */
 const PHOTO_BUCKETS = ['club-media', 'message-images'] as const;
 export type PhotoBucket = (typeof PHOTO_BUCKETS)[number];
 export type PhotoRef = { bucket: PhotoBucket; path: string };
@@ -59,6 +59,47 @@ export function parseKeyRequest(body: unknown): string | null {
   return cleanToken(b.token);
 }
 
+// ---------------------------------------------------------------------------
+// The game recap (batch 4c-1): a regular group game's share image.
+// ---------------------------------------------------------------------------
+
+export type GameWinner = { name: string; wins: number };
+
+/** The game recap as the image route receives it. One photo, as a signed URL. */
+export type GameRecap = {
+  group_name: string;
+  starts_at: string;
+  timezone: string;
+  theme_id: string | null;
+  milestones: string[];
+  winners: GameWinner[];
+  photos: string[];
+  next_game: { starts_at: string; host_name: string | null } | null;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function cleanUuid(value: unknown): string | null {
+  return typeof value === 'string' && UUID.test(value) ? value : null;
+}
+
+export type GameRecapQuery = { event: string; key: string | null };
+
+/** GET ?event=<uuid>&k=<recap key>. Null when the event isn't a uuid. */
+export function parseGameRecapQuery(params: URLSearchParams): GameRecapQuery | null {
+  const event = cleanUuid(params.get('event'));
+  if (!event) return null;
+  return { event, key: cleanCredential(params.get('k')) };
+}
+
+/** POST { action: 'game_key', event }. The event id, or null. */
+export function parseGameKeyRequest(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.action !== 'game_key') return null;
+  return cleanUuid(b.event);
+}
+
 /** The storage references night_recap returned, at most 3, known buckets only. */
 export function photoRefs(raw: Record<string, unknown>): PhotoRef[] {
   const list = Array.isArray(raw.photos) ? raw.photos : [];
@@ -102,5 +143,36 @@ export function shapeRecap(raw: Record<string, unknown>, photoUrls: string[]): R
     group_name: typeof raw.group_name === 'string' && raw.group_name ? raw.group_name : null,
     winners,
     photos: photoUrls.filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, 3),
+  };
+}
+
+/**
+ * game_recap_image's row plus the signed URL for its photo, cut to the
+ * fields the image needs: one photo, the top three winners by wins (never
+ * points), the milestone lines and the next game. Storage paths never leave
+ * this function.
+ */
+export function shapeGameRecap(raw: Record<string, unknown>, photoUrls: string[]): GameRecap {
+  const winners = (Array.isArray(raw.winners) ? raw.winners : [])
+    .filter((w): w is Record<string, unknown> => !!w && typeof w === 'object')
+    .map((w) => ({ name: str(w.name), wins: num(w.wins) }))
+    .filter((w) => w.name.length > 0 && w.wins > 0)
+    .slice(0, 3);
+  const milestones = (Array.isArray(raw.milestones) ? raw.milestones : []).filter(
+    (m): m is string => typeof m === 'string' && m.length > 0,
+  );
+  const next = raw.next_game && typeof raw.next_game === 'object' ? (raw.next_game as Record<string, unknown>) : null;
+  const nextStart = next ? str(next.starts_at) : '';
+  return {
+    group_name: str(raw.group_name),
+    starts_at: str(raw.starts_at),
+    timezone: str(raw.timezone, 'America/New_York'),
+    theme_id: typeof raw.theme_id === 'string' ? raw.theme_id : null,
+    milestones,
+    winners,
+    photos: photoUrls.filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, 1),
+    next_game: next && nextStart
+      ? { starts_at: nextStart, host_name: typeof next.host_name === 'string' && next.host_name ? next.host_name : null }
+      : null,
   };
 }

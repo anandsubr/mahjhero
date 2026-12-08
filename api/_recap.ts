@@ -45,3 +45,40 @@ export async function fetchRecap(
     return null;
   }
 }
+
+/**
+ * A regular group game's recap (batch 4c-1), for its share image. The
+ * client always gets a key for the one game first (fetchGameRecapKey in
+ * lib/recap.ts), so the key is the only credential forwarded; the edge
+ * function and game_recap_image decide. Null when not allowed or on any
+ * failure. One photo at most, as a short-lived signed URL.
+ */
+export type GameRecap = {
+  group_name: string;
+  starts_at: string;
+  timezone: string;
+  theme_id: string | null;
+  milestones: string[];
+  winners: { name: string; wins: number }[];
+  photos: string[];
+  next_game: { starts_at: string; host_name: string | null } | null;
+};
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function fetchGameRecap(eventId: string, key: string): Promise<GameRecap | null> {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const apikey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!base || !apikey || !UUID.test(eventId) || !CREDENTIAL.test(key)) return null;
+  const query = new URLSearchParams({ event: eventId, k: key });
+  try {
+    const res = await fetch(`${base}/functions/v1/night-recap?${query.toString()}`, {
+      headers: { apikey },
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { recap?: GameRecap };
+    return body.recap ?? null;
+  } catch {
+    return null;
+  }
+}
