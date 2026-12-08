@@ -1,9 +1,9 @@
 import type { NightTheme } from '../lib/themes';
 
 /**
- * The drawing pieces the two story-sized recap images share: the Mahj
- * Night's (api/recap/[token].ts) and a group game's
- * (api/recap/game/[eventId].ts). Both are drawn for satori at 1080×1920 on
+ * The drawing pieces the story-sized recap images share: the Mahj Night's
+ * (api/recap/[token].ts), a group game's (api/recap/game/[eventId].ts) and
+ * a group's season or year (api/recap/season/[id].ts). Both are drawn for satori at 1080×1920 on
  * the theme's paper, with its artwork (or tiles) on top and MahjHero at the
  * foot. Underscore-prefixed, so Vercel bundles it but never serves it.
  *
@@ -118,4 +118,26 @@ export function photoBlock(photos: string[], frame: string, singleHeight = 640):
     img(photos[0], INNER, 400, border),
     div({ gap: 24 }, img(photos[1], w, 300, border), img(photos[2], w, 300, border)),
   );
+}
+
+/**
+ * Up to four photos in rows of two, `cellHeight` tall; a lone photo in the
+ * last row spans the width. Only the photos that exist are laid out; none
+ * draws nothing.
+ */
+export function photoGrid(photos: string[], frame: string, cellHeight = 380): El | null {
+  const list = photos.slice(0, 4);
+  if (list.length === 0) return null;
+  const border = { borderRadius: 32, border: `8px solid ${frame}` };
+  const w = (INNER - 24) / 2;
+  const rows: El[] = [];
+  for (let i = 0; i < list.length; i += 2) {
+    const pair = list.slice(i, i + 2);
+    rows.push(
+      pair.length === 2
+        ? div({ gap: 24 }, img(pair[0], w, cellHeight, border), img(pair[1], w, cellHeight, border))
+        : div({}, img(pair[0], INNER, cellHeight, border)),
+    );
+  }
+  return div({ flexDirection: 'column', gap: 24 }, ...rows);
 }

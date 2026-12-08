@@ -5,9 +5,13 @@ import {
   parseGameRecapQuery,
   parseKeyRequest,
   parseRecapQuery,
+  parseSeasonKeyRequest,
+  parseSeasonRecapQuery,
   photoRefs,
+  seasonPhotoRefs,
   shapeGameRecap,
   shapeRecap,
+  shapeSeasonRecap,
 } from '../logic';
 
 const TOKEN = 'abcdefghijklmnopqrstuvwxyz012345';
@@ -235,6 +239,124 @@ describe('shapeGameRecap', () => {
       winners: [],
       photos: [],
       next_game: null,
+    });
+  });
+});
+
+describe('parseSeasonRecapQuery', () => {
+  const SEASON = '5ea50000-0000-0000-0000-0000000006a1';
+  it('reads the season and key', () => {
+    expect(parseSeasonRecapQuery(new URLSearchParams({ season: SEASON, k: 'k'.repeat(32) }))).toEqual({
+      season: SEASON,
+      key: 'k'.repeat(32),
+    });
+    expect(parseSeasonRecapQuery(new URLSearchParams({ season: SEASON, k: 'x' }))).toEqual({ season: SEASON, key: null });
+  });
+
+  it('rejects non-uuid', () => {
+    expect(parseSeasonRecapQuery(new URLSearchParams({ season: 'not-a-uuid', k: 'k'.repeat(32) }))).toBeNull();
+    expect(parseSeasonRecapQuery(new URLSearchParams({ season: `${SEASON}x` }))).toBeNull();
+    expect(parseSeasonRecapQuery(new URLSearchParams({ season: TOKEN }))).toBeNull();
+    expect(parseSeasonRecapQuery(new URLSearchParams({ event: SEASON }))).toBeNull();
+    expect(parseSeasonRecapQuery(new URLSearchParams())).toBeNull();
+  });
+});
+
+describe('parseSeasonKeyRequest', () => {
+  const SEASON = '5ea50000-0000-0000-0000-0000000006a1';
+  it('takes { action: season_key, season }', () => {
+    expect(parseSeasonKeyRequest({ action: 'season_key', season: SEASON })).toBe(SEASON);
+  });
+
+  it('requires action season_key and a uuid', () => {
+    expect(parseSeasonKeyRequest({ action: 'game_key', season: SEASON })).toBeNull();
+    expect(parseSeasonKeyRequest({ action: 'season_key', event: SEASON })).toBeNull();
+    expect(parseSeasonKeyRequest({ action: 'season_key', season: 'junk' })).toBeNull();
+    expect(parseSeasonKeyRequest({ season: SEASON })).toBeNull();
+    expect(parseSeasonKeyRequest(null)).toBeNull();
+  });
+
+  it('is not mistaken for a game or night key request', () => {
+    expect(parseGameKeyRequest({ action: 'season_key', season: SEASON })).toBeNull();
+    expect(parseKeyRequest({ action: 'season_key', season: SEASON })).toBeNull();
+  });
+});
+
+describe('seasonPhotoRefs', () => {
+  it('reads up to four group photos from the stats, newest first as given', () => {
+    const photos = [1, 2, 3, 4, 5].map((n) => ({ bucket: 'club-media', path: `c6/p${n}.jpg` }));
+    expect(seasonPhotoRefs({ stats: { photos } })).toEqual(photos.slice(0, 4));
+  });
+
+  it('takes group photos only, and drops junk paths', () => {
+    const photos = [
+      { bucket: 'message-images', path: 't/a.jpg' },
+      { bucket: 'club-media', path: '../x.jpg' },
+      { bucket: 'club-media', path: '' },
+      { bucket: 'avatars', path: 'a.jpg' },
+      { bucket: 'club-media', path: 'c6/ok.jpg' },
+    ];
+    expect(seasonPhotoRefs({ stats: { photos } })).toEqual([{ bucket: 'club-media', path: 'c6/ok.jpg' }]);
+    expect(seasonPhotoRefs({})).toEqual([]);
+    expect(seasonPhotoRefs({ stats: { photos: 'x' } })).toEqual([]);
+  });
+});
+
+describe('shapeSeasonRecap', () => {
+  const raw = {
+    kind: 'season',
+    label: 'Fall 2026',
+    group_name: 'Image Group',
+    theme_id: 'jade',
+    stats: {
+      games: 12,
+      winners: '4',
+      new_members: 2,
+      most_hosted: { names: ['Ana', 'Bea', 7, 'Cy'], count: 3 },
+      photos: [1, 2, 3, 4, 5].map((n) => ({ bucket: 'club-media', path: `c6/p${n}.jpg` })),
+    },
+  };
+  const urls = [1, 2, 3, 4, 5].map((n) => `https://x.supabase.co/storage/v1/object/sign/club-media/c6/p${n}.jpg?token=t`);
+
+  it('keeps four photos and drops paths', () => {
+    const r = shapeSeasonRecap(raw, urls);
+    expect(r).toEqual({
+      kind: 'season',
+      label: 'Fall 2026',
+      group_name: 'Image Group',
+      theme_id: 'jade',
+      stats: { games: 12, winners: 4, new_members: 2, most_hosted: { names: ['Ana', 'Bea'], count: 3 } },
+      photos: urls.slice(0, 4),
+    });
+    expect(JSON.stringify(r)).not.toContain('c6/p1.jpg"');
+    expect(JSON.stringify(r)).not.toContain('"bucket"');
+    expect(JSON.stringify(r)).not.toContain('"path"');
+  });
+
+  it('never passes on a storage path as a photo', () => {
+    expect(shapeSeasonRecap(raw, ['c6/p1.jpg']).photos).toEqual([]);
+  });
+
+  it('reads a year recap and an empty most hosted', () => {
+    const r = shapeSeasonRecap(
+      { ...raw, kind: 'year', label: 'Your year of mahj', stats: { games: 1, winners: 0, most_hosted: null } },
+      [],
+    );
+    expect(r.kind).toBe('year');
+    expect(r.label).toBe('Your year of mahj');
+    expect(r.stats).toEqual({ games: 1, winners: 0, new_members: 0, most_hosted: null });
+    expect(shapeSeasonRecap({ ...raw, stats: { most_hosted: { names: [], count: 2 } } }, []).stats.most_hosted).toBeNull();
+    expect(shapeSeasonRecap({ ...raw, stats: { most_hosted: { names: ['Ana'], count: 0 } } }, []).stats.most_hosted).toBeNull();
+  });
+
+  it('fills safe defaults', () => {
+    expect(shapeSeasonRecap({}, [])).toEqual({
+      kind: 'season',
+      label: '',
+      group_name: '',
+      theme_id: null,
+      stats: { games: 0, winners: 0, new_members: 0, most_hosted: null },
+      photos: [],
     });
   });
 });

@@ -82,3 +82,41 @@ export async function fetchGameRecap(eventId: string, key: string): Promise<Game
     return null;
   }
 }
+
+/**
+ * A group's season or year recap (batch 4c-2), for its share image. As with
+ * a game, the client always gets a key for the one snapshot first
+ * (fetchSeasonRecapKey in lib/recap.ts), so the key is the only credential
+ * forwarded; the edge function and season_recap_image decide. Null when not
+ * allowed or on any failure. Up to four photos, as short-lived signed URLs.
+ */
+export type SeasonRecap = {
+  kind: 'season' | 'year';
+  label: string;
+  group_name: string;
+  theme_id: string | null;
+  stats: {
+    games: number;
+    winners: number;
+    new_members: number;
+    most_hosted: { names: string[]; count: number } | null;
+  };
+  photos: string[];
+};
+
+export async function fetchSeasonRecap(id: string, key: string): Promise<SeasonRecap | null> {
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL;
+  const apikey = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!base || !apikey || !UUID.test(id) || !CREDENTIAL.test(key)) return null;
+  const query = new URLSearchParams({ season: id, k: key });
+  try {
+    const res = await fetch(`${base}/functions/v1/night-recap?${query.toString()}`, {
+      headers: { apikey },
+    });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { recap?: SeasonRecap };
+    return body.recap ?? null;
+  } catch {
+    return null;
+  }
+}

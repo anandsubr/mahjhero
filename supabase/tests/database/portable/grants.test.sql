@@ -3,7 +3,7 @@ begin;
 -- search_path. Every test file needs this line or plan() will not resolve.
 set local search_path to extensions, public;
 
-select plan(136);
+select plan(142);
 
 /*
  * Guards the privileges themselves, not the policies.
@@ -1403,6 +1403,43 @@ select ok(
   has_function_privilege(
     'service_role', 'public.vote_event_dates_public(text, boolean, uuid[], text, text, uuid, text)', 'EXECUTE'),
   'service_role can execute vote_event_dates_public'
+);
+
+
+-- ---------------------------------------------------------------------------
+-- The season recap image functions (20261208110000) are service-role only:
+-- the night-recap edge function calls them, nobody else.
+-- ---------------------------------------------------------------------------
+
+select ok(
+  not has_function_privilege(
+    'anon', 'public.issue_season_recap_key(uuid, uuid)', 'EXECUTE'),
+  'anon cannot execute issue_season_recap_key'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated', 'public.issue_season_recap_key(uuid, uuid)', 'EXECUTE'),
+  'authenticated cannot execute issue_season_recap_key'
+);
+select ok(
+  has_function_privilege(
+    'service_role', 'public.issue_season_recap_key(uuid, uuid)', 'EXECUTE'),
+  'service_role can execute issue_season_recap_key'
+);
+select ok(
+  not has_function_privilege(
+    'anon', 'public.season_recap_image(uuid, uuid, text)', 'EXECUTE'),
+  'anon cannot execute season_recap_image'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated', 'public.season_recap_image(uuid, uuid, text)', 'EXECUTE'),
+  'authenticated cannot execute season_recap_image'
+);
+select ok(
+  has_function_privilege(
+    'service_role', 'public.season_recap_image(uuid, uuid, text)', 'EXECUTE'),
+  'service_role can execute season_recap_image'
 );
 
 select * from finish();
