@@ -97,10 +97,17 @@ revoke execute on function public.season_boundary_due(text, timestamptz)
  *              period
  * winners      distinct people who won a round at those games
  * new_members  active members who joined in the period
- * most_hosted  the top events.host_id count over those games, ties up to two
- *              first names in name order; null when no game had a host
- * photos       up to 4, newest first: images in those games' threads and
- *              group photos added in the period
+ * most_hosted  the top events.host_id count over those games that are open
+ *              play, ties up to two first names in name order; null when no
+ *              such game had a host
+ * photos       up to 4, newest first: group photos (club_media, kind photo)
+ *              added in the period
+ *
+ * Every active member reads the snapshot, so it holds nothing a member
+ * couldn't already see. games and winners are bare counts. most_hosted
+ * names people, so it skips invite-only games: events RLS hides those from
+ * members who aren't on them. Game-thread images are left out on purpose:
+ * only the game's players and the organizers can read a game thread.
  */
 create function public.season_recap_stats(target_club uuid, from_ts timestamptz, to_ts timestamptz)
 returns jsonb
@@ -110,7 +117,7 @@ security definer
 set search_path = public
 as $$
   with games as (
-    select e.id, e.host_id
+    select e.id, e.host_id, e.game_mode
       from public.events e
      where e.club_id = target_club
        and e.status = 'published'
@@ -121,6 +128,7 @@ as $$
     select public.first_name(p.display_name) as name, count(*)::int as n
       from games g
       join public.profiles p on p.id = g.host_id
+     where g.game_mode = 'open_play'
      group by p.id, p.display_name
     having public.first_name(p.display_name) <> ''
   ),
@@ -132,22 +140,13 @@ as $$
      limit 2
   ),
   photos as (
-    select x.bucket, x.path, x.created_at, x.tiebreak
-      from (
-        select 'message-images' as bucket, a.storage_path as path, a.created_at,
-               a.sort_order::int as tiebreak
-          from public.message_attachments a
-          join public.message_threads t on t.id = a.thread_id
-          join games g on g.id = t.event_id
-        union all
-        select 'club-media', cm.storage_path, cm.created_at, 0
-          from public.club_media cm
-         where cm.club_id = target_club
-           and cm.kind = 'photo'
-           and cm.created_at >= from_ts
-           and cm.created_at < to_ts
-      ) x
-     order by x.created_at desc, x.tiebreak desc, x.path
+    select cm.storage_path as path, cm.created_at
+      from public.club_media cm
+     where cm.club_id = target_club
+       and cm.kind = 'photo'
+       and cm.created_at >= from_ts
+       and cm.created_at < to_ts
+     order by cm.created_at desc, cm.storage_path
      limit 4
   )
   select jsonb_build_object(
@@ -168,8 +167,8 @@ as $$
         from top_hosts t
       having count(*) > 0),
     'photos', coalesce((
-      select jsonb_agg(jsonb_build_object('bucket', p.bucket, 'path', p.path)
-                       order by p.created_at desc, p.tiebreak desc, p.path)
+      select jsonb_agg(jsonb_build_object('bucket', 'club-media', 'path', p.path)
+                       order by p.created_at desc, p.path)
         from photos p), '[]'::jsonb)
   );
 $$;
@@ -187,9 +186,14 @@ revoke execute on function public.season_recap_stats(uuid, timestamptz, timestam
  * puts this kind in its `never_held` default, so a member's quiet hours
  * never hold it past that; the drain runs every minute.
  *
- * A club whose stored timezone the server no longer recognizes (tzdata does
- * retire zones) is skipped with a warning, rather than failing the run for
- * every other group.
+ * A period that already has its snapshot is skipped before any stats are
+ * computed, so the hourly runs after the first in each 2-day window are
+ * cheap.
+ *
+ * Each club's work runs in its own exception block: a club that fails (for
+ * example a stored timezone the server no longer recognizes -- tzdata does
+ * retire zones) is skipped with a warning and rolled back on its own, and
+ * every other group still gets its recap.
  */
 create function public.create_season_recaps_at(at timestamptz)
 returns integer
@@ -212,43 +216,45 @@ begin
      order by cl.id
   loop
     begin
-      perform 1 from public.season_boundary_due(c.timezone, at_ts);
-    exception when invalid_parameter_value then
-      raise warning 'create_season_recaps: club % has unrecognized timezone %', c.id, c.timezone;
-      continue;
+      for b in select * from public.season_boundary_due(c.timezone, at_ts) loop
+        continue when exists (
+          select 1 from public.season_recaps r
+           where r.club_id = c.id and r.kind = b.kind and r.period_end = b.period_end);
+
+        st := public.season_recap_stats(c.id, b.period_start, b.period_end);
+        continue when coalesce((st->>'games')::int, 0) = 0;
+
+        rid := null;
+        insert into public.season_recaps (club_id, kind, label, period_start, period_end, stats)
+        values (c.id, b.kind, b.label, b.period_start, b.period_end, st)
+        on conflict (club_id, kind, period_end) do nothing
+        returning id into rid;
+
+        continue when rid is null;
+
+        insert into public.notification_outbox
+          (recipient_id, club_id, event_id, kind, payload, dedupe_key)
+        select m.profile_id,
+               c.id,
+               null,
+               'season_recap',
+               jsonb_build_object(
+                 'season_recap_id', rid,
+                 'kind',            b.kind,
+                 'label',           b.label,
+                 'games',           st->'games',
+                 'winners',         st->'winners'),
+               'season_recap:' || rid::text || ':' || m.profile_id::text
+          from public.club_members m
+         where m.club_id = c.id
+           and m.status = 'active'
+        on conflict (dedupe_key) do nothing;
+
+        made := made + 1;
+      end loop;
+    exception when others then
+      raise warning 'create_season_recaps: club % skipped: % (%)', c.id, sqlerrm, sqlstate;
     end;
-
-    for b in select * from public.season_boundary_due(c.timezone, at_ts) loop
-      st := public.season_recap_stats(c.id, b.period_start, b.period_end);
-      continue when coalesce((st->>'games')::int, 0) = 0;
-
-      rid := null;
-      insert into public.season_recaps (club_id, kind, label, period_start, period_end, stats)
-      values (c.id, b.kind, b.label, b.period_start, b.period_end, st)
-      on conflict (club_id, kind, period_end) do nothing
-      returning id into rid;
-
-      continue when rid is null;
-      made := made + 1;
-
-      insert into public.notification_outbox
-        (recipient_id, club_id, event_id, kind, payload, dedupe_key)
-      select m.profile_id,
-             c.id,
-             null,
-             'season_recap',
-             jsonb_build_object(
-               'season_recap_id', rid,
-               'kind',            b.kind,
-               'label',           b.label,
-               'games',           st->'games',
-               'winners',         st->'winners'),
-             'season_recap:' || rid::text || ':' || m.profile_id::text
-        from public.club_members m
-       where m.club_id = c.id
-         and m.status = 'active'
-      on conflict (dedupe_key) do nothing;
-    end loop;
   end loop;
 
   return made;

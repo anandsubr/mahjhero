@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(35);
+select plan(37);
 
 /*
  * Season and year recaps (batch 4c-2): the boundary math, the stats, the
@@ -21,6 +21,9 @@ select plan(35);
  *   a5 Recaps Off    America/New_York  group  recaps off, 1 game
  *   a6 Far East      Pacific/Kiritimati (UTC+14)  1 game
  *   a7 Far West      Pacific/Pago_Pago  (UTC-11)  1 game
+ *   a8 Bad Zone      a timezone the server doesn't know (validation trigger
+ *                    disabled for the insert), 1 game: skipped, nobody else
+ *                    affected
  */
 
 insert into auth.users (id, email, email_confirmed_at) values
@@ -61,6 +64,12 @@ insert into public.clubs (id, name, slug, timezone, created_by, kind, recaps_ena
   ('c5c5c5c5-0000-0000-0000-0000000000a7', 'Far West', 'sr-far-west', 'Pacific/Pago_Pago',
    '00000000-0000-0000-0000-00000000c508', 'group', true);
 
+alter table public.clubs disable trigger clubs_validate_timezone;
+insert into public.clubs (id, name, slug, timezone, created_by, kind, recaps_enabled) values
+  ('c5c5c5c5-0000-0000-0000-0000000000a8', 'Bad Zone', 'sr-bad-zone', 'Mars/Olympus',
+   '00000000-0000-0000-0000-00000000c509', 'group', true);
+alter table public.clubs enable trigger clubs_validate_timezone;
+
 insert into public.club_members (club_id, profile_id, role, status, joined_at) values
   ('c5c5c5c5-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c501', 'host',   'active',  '2025-06-01'),
   ('c5c5c5c5-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c502', 'member', 'active',  '2025-06-01'),
@@ -72,7 +81,8 @@ insert into public.club_members (club_id, profile_id, role, status, joined_at) v
   ('c5c5c5c5-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-00000000c509', 'host',   'active',  '2025-06-01'),
   ('c5c5c5c5-0000-0000-0000-0000000000a5', '00000000-0000-0000-0000-00000000c509', 'host',   'active',  '2025-06-01'),
   ('c5c5c5c5-0000-0000-0000-0000000000a6', '00000000-0000-0000-0000-00000000c507', 'host',   'active',  '2025-06-01'),
-  ('c5c5c5c5-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-00000000c508', 'host',   'active',  '2025-06-01');
+  ('c5c5c5c5-0000-0000-0000-0000000000a7', '00000000-0000-0000-0000-00000000c508', 'host',   'active',  '2025-06-01'),
+  ('c5c5c5c5-0000-0000-0000-0000000000a8', '00000000-0000-0000-0000-00000000c509', 'host',   'active',  '2025-06-01');
 
 insert into public.venues (name, added_by_club_id, created_by)
 select 'Venue ' || c.name, c.id, c.created_by
@@ -110,6 +120,10 @@ select pg_temp.game('9e000000-0000-0000-0000-0000000005c3', 'c5c5c5c5-0000-0000-
 select pg_temp.game('9e000000-0000-0000-0000-0000000005c4', 'c5c5c5c5-0000-0000-0000-0000000000a5', '2026-11-01 22:00');
 select pg_temp.game('9e000000-0000-0000-0000-0000000005c5', 'c5c5c5c5-0000-0000-0000-0000000000a6', '2026-11-01 22:00');
 select pg_temp.game('9e000000-0000-0000-0000-0000000005c6', 'c5c5c5c5-0000-0000-0000-0000000000a7', '2026-11-01 22:00');
+insert into public.events (id, club_id, title, venue_id, starts_at, ends_at, created_by)
+select '9e000000-0000-0000-0000-0000000005c7', 'c5c5c5c5-0000-0000-0000-0000000000a8', 'Game', v.id,
+       '2026-11-01 19:00 UTC', '2026-11-01 22:00 UTC', '00000000-0000-0000-0000-00000000c509'
+  from public.venues v where v.added_by_club_id = 'c5c5c5c5-0000-0000-0000-0000000000a8';
 
 -- Rounds: g1 won by Bea and Kiki, g2 by Kiki; the pre-season game by Dot.
 insert into public.event_tables (id, event_id, club_id, label, position) values
@@ -122,8 +136,9 @@ insert into public.table_rounds (event_table_id, event_id, club_id, winner_profi
   ('7a000000-0000-0000-0000-0000000005a2', '9e000000-0000-0000-0000-0000000005a2', 'c5c5c5c5-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c502', 25, '00000000-0000-0000-0000-00000000c501'),
   ('7a000000-0000-0000-0000-0000000005b1', '9e000000-0000-0000-0000-0000000005b1', 'c5c5c5c5-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c503', 25, '00000000-0000-0000-0000-00000000c501');
 
--- Photos: three in g1's game thread, plus group photos (two in the period,
--- one before it, and a file that is not a photo).
+-- Photos: three in g1's game thread (newer than every group photo, and never
+-- in a season recap: only the game's players can read that thread), plus
+-- group photos: five in the period, one before it, and a file.
 insert into public.message_threads (id, club_id, event_id, created_by) values
   ('11110000-0000-0000-0000-0000000005a1', 'c5c5c5c5-0000-0000-0000-0000000000a1',
    '9e000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-00000000c501');
@@ -131,12 +146,15 @@ insert into public.messages (id, thread_id, author_id, body, created_at) values
   ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1',
    '00000000-0000-0000-0000-00000000c501', 'Pics', '2026-10-05 23:00 America/New_York');
 insert into public.message_attachments (message_id, thread_id, storage_path, width, height, sort_order, created_at) values
-  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/a.jpg', 800, 600, 0, '2026-10-05 23:00 America/New_York'),
-  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/b.jpg', 800, 600, 1, '2026-10-05 23:01 America/New_York'),
-  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/c.jpg', 800, 600, 2, '2026-10-05 23:02 America/New_York');
+  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/a.jpg', 800, 600, 0, '2026-12-15 12:00 America/New_York'),
+  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/b.jpg', 800, 600, 1, '2026-12-15 12:01 America/New_York'),
+  ('a1000000-0000-0000-0000-0000000005a1', '11110000-0000-0000-0000-0000000005a1', 'thread/c.jpg', 800, 600, 2, '2026-12-15 12:02 America/New_York');
 insert into public.club_media (club_id, kind, storage_path, file_name, mime_type, size_bytes, uploaded_by, created_at) values
   ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/nov.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-11-25 12:00 America/New_York'),
   ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/dec.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-12-01 12:00 America/New_York'),
+  ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/oct1.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-10-10 12:00 America/New_York'),
+  ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/oct2.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-10-11 12:00 America/New_York'),
+  ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/oct3.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-10-12 12:00 America/New_York'),
   ('c5c5c5c5-0000-0000-0000-0000000000a1', 'photo', 'club/sep.jpg', 'p.jpg', 'image/jpeg', 1, '00000000-0000-0000-0000-00000000c501', '2026-09-01 12:00 America/New_York'),
   ('c5c5c5c5-0000-0000-0000-0000000000a1', 'file',  'club/doc.pdf', 'd.pdf', 'application/pdf', 1, '00000000-0000-0000-0000-00000000c501', '2026-12-02 12:00 America/New_York');
 
@@ -229,6 +247,18 @@ select is(
   '{"names": ["Bea", "Kiki"], "count": 2}'::jsonb,
   'most_hosted_tie_two_names');
 
+-- Bea's October game becomes invite-only: Bea's name is no longer counted.
+update public.events set game_mode = 'invite_only'
+ where id = '9e000000-0000-0000-0000-0000000005a1';
+select is(
+  (select s->'most_hosted'
+     from public.season_recap_stats('c5c5c5c5-0000-0000-0000-0000000000a1',
+            '2026-09-22 09:00 America/New_York', '2026-12-21 09:00 America/New_York') s),
+  '{"names": ["Kiki"], "count": 2}'::jsonb,
+  'most_hosted_ignores_invite_only_games');
+update public.events set game_mode = 'open_play'
+ where id = '9e000000-0000-0000-0000-0000000005a1';
+
 select is(
   public.season_recap_stats('c5c5c5c5-0000-0000-0000-0000000000a2',
     '2026-09-22 09:00 UTC', '2026-12-21 09:00 UTC'),
@@ -241,8 +271,8 @@ select is(
             '2026-09-22 09:00 America/New_York', '2026-12-21 09:00 America/New_York') s),
   '[{"bucket": "club-media", "path": "club/dec.jpg"},
     {"bucket": "club-media", "path": "club/nov.jpg"},
-    {"bucket": "message-images", "path": "thread/c.jpg"},
-    {"bucket": "message-images", "path": "thread/b.jpg"}]'::jsonb,
+    {"bucket": "club-media", "path": "club/oct3.jpg"},
+    {"bucket": "club-media", "path": "club/oct2.jpg"}]'::jsonb,
   'photos_at_most_four_newest');
 
 -- ---- The job --------------------------------------------------------------------
@@ -280,6 +310,12 @@ select results_eq(
            ('2026-12-21 14:07 UTC'::timestamptz, 1),
            ('2026-12-21 20:07 UTC'::timestamptz, 1)$$,
   'each_zone_gets_its_recap_at_its_own_9am');
+
+select is(
+  (select count(*)::int from public.season_recaps where club_id = 'c5c5c5c5-0000-0000-0000-0000000000a8')
+  + (select count(*)::int from public.notification_outbox
+      where kind = 'season_recap' and club_id = 'c5c5c5c5-0000-0000-0000-0000000000a8'),
+  0, 'unknown_timezone_club_skipped_others_unaffected');
 
 select is(
   (select stats from public.season_recaps where club_id = 'c5c5c5c5-0000-0000-0000-0000000000a1'),
@@ -387,7 +423,7 @@ select is(
 -- Not a member (Olive is in another group), and a removed member.
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c506", "role": "authenticated"}';
 select is(public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1'), null,
-  'latest_null_for_non_member_and_after_14_days');
+  'latest_null_for_non_member');
 set local request.jwt.claims = '{"sub": "00000000-0000-0000-0000-00000000c504", "role": "authenticated"}';
 select is(public.season_recap_latest('c5c5c5c5-0000-0000-0000-0000000000a1'), null,
   'latest_null_for_removed_member');
