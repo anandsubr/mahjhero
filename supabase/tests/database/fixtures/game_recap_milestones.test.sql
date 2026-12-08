@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(30);
+select plan(36);
 
 /*
  * game_recap and its helpers (batch 4c-1).
@@ -8,7 +8,8 @@ select plan(30);
  * Group A plays ten games a week apart, the last (g10) ending two days ago;
  * game 1 was the Mahj Night that started the group. Group B has a game more
  * than a year ago, two recent ones and one that ended an hour ago. Group C
- * is a one-off (kind 'event').
+ * is a one-off (kind 'event'). Group D has 25 games; its last three bring
+ * in one, two and three newcomers.
  *
  *   Hana   host of A (organizer), not booked on g10
  *   Priya  member; wins once on g9, three times on g10
@@ -19,7 +20,7 @@ select plan(30);
  *   Wendy  member, waitlisted on g10
  *   Otto   not a member
  *   Anna, Beth, Cara, Dana, Erin   joined recently; first game is g10
- *   Yara   host of B and C
+ *   Yara   host of B, C and D
  */
 
 insert into auth.users (id, email, email_confirmed_at) values
@@ -61,7 +62,9 @@ insert into public.clubs (id, name, slug, timezone, created_by, kind) values
   ('c2c2c2c2-0000-0000-0000-0000000000b1', 'Recap Group B', 'recap-group-b',
    'America/New_York', '00000000-0000-0000-0000-00000000c220', 'group'),
   ('c2c2c2c2-0000-0000-0000-0000000000c1', 'Recap Night C', 'recap-night-c',
-   'America/New_York', '00000000-0000-0000-0000-00000000c220', 'event');
+   'America/New_York', '00000000-0000-0000-0000-00000000c220', 'event'),
+  ('c2c2c2c2-0000-0000-0000-0000000000d1', 'Recap Group D', 'recap-group-d',
+   'America/New_York', '00000000-0000-0000-0000-00000000c220', 'group');
 
 insert into public.club_members (club_id, profile_id, role, joined_at) values
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c201', 'host',   now() - interval '100 days'),
@@ -77,7 +80,18 @@ insert into public.club_members (club_id, profile_id, role, joined_at) values
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c214', 'member', now() - interval '20 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c215', 'member', now() - interval '20 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-00000000c220', 'host',   now() - interval '500 days'),
-  ('c2c2c2c2-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000c220', 'host',   now() - interval '500 days');
+  ('c2c2c2c2-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000c220', 'host',   now() - interval '500 days'),
+  ('c2c2c2c2-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000c220', 'host',   now() - interval '500 days');
+-- D's newcomers joined recently; Gina joined too but was removed.
+insert into public.club_members (club_id, profile_id, role, status, joined_at)
+select 'c2c2c2c2-0000-0000-0000-0000000000d1', p::uuid, 'member',
+       (case when p like '%c205' then 'removed' else 'active' end)::public.member_status,
+       now() - interval '30 days'
+  from unnest(array[
+    '00000000-0000-0000-0000-00000000c211', '00000000-0000-0000-0000-00000000c212',
+    '00000000-0000-0000-0000-00000000c213', '00000000-0000-0000-0000-00000000c214',
+    '00000000-0000-0000-0000-00000000c215', '00000000-0000-0000-0000-00000000c204',
+    '00000000-0000-0000-0000-00000000c205']) p;
 
 insert into public.venues (id, name, added_by_club_id, created_by) values
   ('5e000000-0000-0000-0000-0000000000a1', 'Hana''s place',
@@ -85,7 +99,18 @@ insert into public.venues (id, name, added_by_club_id, created_by) values
   ('5e000000-0000-0000-0000-0000000000b1', 'Yara''s place',
    'c2c2c2c2-0000-0000-0000-0000000000b1', '00000000-0000-0000-0000-00000000c220'),
   ('5e000000-0000-0000-0000-0000000000c1', 'Yara''s other place',
-   'c2c2c2c2-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000c220');
+   'c2c2c2c2-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000c220'),
+  ('5e000000-0000-0000-0000-0000000000d1', 'Yara''s third place',
+   'c2c2c2c2-0000-0000-0000-0000000000d1', '00000000-0000-0000-0000-00000000c220');
+
+-- Group D, games d1..d25 a week apart, d25 ending a week ago.
+insert into public.events (id, club_id, title, venue_id, starts_at, ends_at, created_by)
+select ('9e000000-0000-0000-0000-0000000d00' || lpad(k::text, 2, '0'))::uuid,
+       'c2c2c2c2-0000-0000-0000-0000000000d1', 'D' || k,
+       '5e000000-0000-0000-0000-0000000000d1',
+       t.ends - interval '3 hours', t.ends, '00000000-0000-0000-0000-00000000c220'
+  from generate_series(1, 25) k,
+       lateral (select now() - (26 - k) * interval '7 days' as ends) t;
 
 -- Group A, games g1..g10: g10 ended two days ago, one game a week before it.
 insert into public.events (id, club_id, title, venue_id, starts_at, ends_at, event_type, created_by)
@@ -130,6 +155,10 @@ insert into public.events (id, club_id, title, venue_id, starts_at, ends_at, sta
    'published', 'open_play', null, '00000000-0000-0000-0000-00000000c220'),
   ('9e000000-0000-0000-0000-0000000000b5', 'c2c2c2c2-0000-0000-0000-0000000000b1', 'B5',
    '5e000000-0000-0000-0000-0000000000b1', now() - interval '3 days 3 hours', now() - interval '3 days',
+   'published', 'open_play', null, '00000000-0000-0000-0000-00000000c220'),
+  -- B: upcoming, no host yet
+  ('9e000000-0000-0000-0000-0000000000b6', 'c2c2c2c2-0000-0000-0000-0000000000b1', 'B6',
+   '5e000000-0000-0000-0000-0000000000b1', now() + interval '7 days', now() + interval '7 days 3 hours',
    'published', 'open_play', null, '00000000-0000-0000-0000-00000000c220'),
   -- C: a one-off's regular game
   ('9e000000-0000-0000-0000-0000000000c1', 'c2c2c2c2-0000-0000-0000-0000000000c1', 'C1',
@@ -199,7 +228,18 @@ select pg_temp.book('9e000000-0000-0000-0000-000000000010', p::uuid)
     '00000000-0000-0000-0000-00000000c215']) p;
 select pg_temp.book('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c206', 'waitlisted');
 select pg_temp.book('9e000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-00000000c202');
+select pg_temp.book('9e000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000c220');
 select pg_temp.book('9e000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-00000000c220');
+-- D: Anna on d23; Beth and Cara on d24; Dana, Erin, Fran and removed Gina on d25.
+select pg_temp.book(('9e000000-0000-0000-0000-0000000d00' || g)::uuid, p::uuid)
+  from (values
+    ('23', '00000000-0000-0000-0000-00000000c211'),
+    ('24', '00000000-0000-0000-0000-00000000c212'),
+    ('24', '00000000-0000-0000-0000-00000000c213'),
+    ('25', '00000000-0000-0000-0000-00000000c214'),
+    ('25', '00000000-0000-0000-0000-00000000c215'),
+    ('25', '00000000-0000-0000-0000-00000000c204'),
+    ('25', '00000000-0000-0000-0000-00000000c205')) as b(g, p);
 select pg_temp.book('9e000000-0000-0000-0000-0000000000b5', '00000000-0000-0000-0000-00000000c220', 'waitlisted');
 select pg_temp.book('9e000000-0000-0000-0000-0000000000c1', '00000000-0000-0000-0000-00000000c220');
 
@@ -301,10 +341,14 @@ select is(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c202')->'next_game'->>'host_name',
   'Bea', 'next_game_host_name');
 select ok(
-  (select r->'next_game'->>'id' = '9e000000-0000-0000-0000-000000000010'
+  (select r->'next_game'->>'id' = '9e000000-0000-0000-0000-0000000000b6'
       and r->'next_game'->'host_name' = 'null'::jsonb
-     from pg_temp.recap_as('9e000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-00000000c202') r),
+     from pg_temp.recap_as('9e000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000c220') r),
   'next_game_without_host_has_null_host_name');
+-- g10 started after g9 but is over; the next game is the upcoming one.
+select is(
+  pg_temp.recap_as('9e000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-00000000c202')->'next_game'->>'id',
+  '9e000000-0000-0000-0000-000000000023', 'next_game_ignores_past_games');
 select is(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c201')->'next_game'->>'id',
   '9e000000-0000-0000-0000-000000000025', 'organizer_next_game_includes_invite_only_game');
@@ -349,6 +393,24 @@ select ok(
 select is(
   public.game_milestones('9e000000-0000-0000-0000-000000000002'),
   '{}'::text[], 'night_guest_not_newcomer_at_game_two');
+select is(
+  public.game_milestones('9e000000-0000-0000-0000-0000000d0023'),
+  array['First game with the group: Anna. Welcome!'], 'newcomer_line_one_name');
+select is(
+  public.game_milestones('9e000000-0000-0000-0000-0000000d0024'),
+  array['First game with the group: Beth and Cara. Welcome!'], 'newcomer_line_two_names');
+select ok(
+  public.game_milestones('9e000000-0000-0000-0000-0000000d0025')
+    @> array['First game with the group: Dana, Erin and Fran. Welcome!'],
+  'newcomer_line_three_names');
+select ok(
+  public.game_milestones('9e000000-0000-0000-0000-0000000d0025') @> array['The group''s 25th game!'],
+  'twenty_fifth_game_milestone');
+-- Counted, removed Gina would turn the line into "Dana, Erin, Fran and 1 more".
+select is(
+  public.game_milestones('9e000000-0000-0000-0000-0000000d0025'),
+  array['The group''s 25th game!', 'First game with the group: Dana, Erin and Fran. Welcome!'],
+  'removed_member_is_not_newcomer');
 select is(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c202')->'milestones',
   to_jsonb(array[

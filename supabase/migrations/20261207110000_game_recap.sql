@@ -10,8 +10,9 @@
  *                        gets one (not a regular published game of a group
  *                        with recaps on, or nobody confirmed).
  *   game_recap_allowed   active member with a confirmed booking on the game,
- *                        or an organizer of its group. Takes the viewer so a
- *                        service-role caller can ask on someone's behalf.
+ *                        or an organizer of its group (is_club_organizer_of).
+ *                        Takes the viewer so a service-role caller can ask
+ *                        on someone's behalf.
  *   game_milestones      the celebration lines, in display order: game
  *                        count, one year, first wins, newcomers. Never a
  *                        rank, a points total or a streak.
@@ -43,7 +44,7 @@ as $$
 $$;
 revoke execute on function public.game_recap_due_at(uuid) from public, anon, authenticated;
 
-/* The same rule as is_club_organizer, but for a given viewer, not auth.uid(). */
+/* Asked of a given viewer, not auth.uid(), so the alert job can ask too. */
 create function public.game_recap_allowed(target_event uuid, viewer uuid)
 returns boolean
 language sql
@@ -54,14 +55,15 @@ as $$
   select viewer is not null and exists (
     select 1
       from public.events e
-      join public.club_members m
-        on m.club_id = e.club_id and m.profile_id = viewer and m.status = 'active'
      where e.id = target_event
-       and (m.role in ('host', 'co_organizer')
+       and (public.is_club_organizer_of(e.club_id, viewer)
             or exists (
-              select 1 from public.bookings b
-               where b.event_id = e.id and b.profile_id = viewer
-                 and b.status = 'confirmed')));
+              select 1
+                from public.club_members m
+                join public.bookings b
+                  on b.event_id = e.id and b.profile_id = m.profile_id
+               where m.club_id = e.club_id and m.profile_id = viewer
+                 and m.status = 'active' and b.status = 'confirmed')));
 $$;
 revoke execute on function public.game_recap_allowed(uuid, uuid) from public, anon, authenticated;
 
@@ -136,15 +138,16 @@ begin
       ) w
      order by w.wins desc, w.name, w.id);
 
-  -- Confirmed players whose first game with the group this is. Founding
-  -- members (joined by the first game) and anyone who already came to an
-  -- earlier event, Mahj Night guests included, are not new.
+  -- Confirmed players, still active members, whose first game with the group
+  -- this is. Founding members (joined by the first game) and anyone who
+  -- already came to an earlier event, Mahj Night guests included, are not new.
   select array_agg(x.name order by x.name, x.id) into names
     from (
       select distinct p.id, public.first_name(p.display_name) as name
         from public.bookings b
         join public.profiles p on p.id = b.profile_id
-        join public.club_members m on m.club_id = e.club_id and m.profile_id = b.profile_id
+        join public.club_members m
+          on m.club_id = e.club_id and m.profile_id = b.profile_id and m.status = 'active'
        where b.event_id = e.id and b.status = 'confirmed'
          and m.joined_at > first_start
          and not exists (
@@ -184,8 +187,8 @@ revoke execute on function public.game_milestones(uuid) from public, anon, authe
 /*
  * Null until the morning after, and for anyone game_recap_allowed refuses.
  * The next game is the group's earliest published game after this one that
- * the caller could see anyway (events RLS hides an invite-only game from
- * members who aren't on it).
+ * hasn't started yet and that the caller could see anyway (events RLS hides
+ * an invite-only game from members who aren't on it).
  */
 create function public.game_recap(target_event uuid)
 returns jsonb
@@ -249,6 +252,7 @@ begin
         left join public.profiles h on h.id = nx.host_id
        where nx.club_id = c.id and nx.status = 'published'
          and nx.starts_at > e.starts_at
+         and nx.starts_at > now()
          and (nx.game_mode = 'open_play'
               or public.is_club_organizer(c.id)
               or public.event_has_my_active_booking(nx.id))
