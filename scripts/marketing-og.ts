@@ -9,7 +9,7 @@
  * node_modules/@expo-google-fonts) are inlined as data URLs, so the render
  * needs no network and never falls back to Georgia.
  *
- * Writes marketing/assets/og/{home,holiday,faq,sparrows,privacy,terms}.png.
+ * Writes marketing/assets/og/{home,holiday,faq,how-hosting,sparrows,privacy,terms}.png.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,6 +56,15 @@ const CARDS: Card[] = [
     art: 'dottie.webp',
     fit: 'contain',
     plate: '#fef2e1',
+  },
+  {
+    file: 'how-hosting',
+    eyebrow: 'How hosting works',
+    title: 'Host a Mahj Night in four steps',
+    line: 'Create the night, share one link, plan the tables, play.',
+    art: 'bea.webp',
+    fit: 'contain',
+    plate: '#fcf3e1',
   },
   {
     file: 'sparrows',
