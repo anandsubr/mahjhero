@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const push = vi.fn();
 const replace = vi.fn();
@@ -2873,6 +2873,35 @@ describe('game recap (batch 4c-1)', () => {
     await screen.findByText('Thursday Mahjong');
     await waitFor(() => expect(fetchGameRecap).toHaveBeenCalled());
     expect(screen.queryByText('Game recap')).toBeNull();
+  });
+
+  it("never shows game A's recap on game B when A's read lands late", async () => {
+    let resolveA: (recap: typeof RECAP) => void = () => {};
+    fetchEvent.mockImplementation(async (id: string) =>
+      id === 'event-1' ? PAST : { ...PAST, id: 'event-2', title: 'Game B' },
+    );
+    fetchGameRecap.mockImplementation((id: string) =>
+      id === 'event-1'
+        ? new Promise((resolve) => {
+            resolveA = resolve;
+          })
+        : Promise.resolve(null),
+    );
+    const { rerender } = render(<EventScreen />);
+    await screen.findByText('Thursday Mahjong');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledWith('event-1'));
+
+    searchParams.eventId = 'event-2';
+    rerender(<EventScreen />);
+    await screen.findByText('Game B');
+    await waitFor(() => expect(fetchGameRecap).toHaveBeenCalledWith('event-2'));
+
+    await act(async () => {
+      resolveA(RECAP);
+    });
+    expect(screen.getByText('Game B')).toBeTruthy();
+    expect(screen.queryByText('Game recap')).toBeNull();
+    expect(screen.queryByText('Priya · 2 wins')).toBeNull();
   });
 
   it('does not ask for a recap before the game ends, on a Mahj Night, or when cancelled', async () => {

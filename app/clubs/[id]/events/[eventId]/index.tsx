@@ -1475,7 +1475,9 @@ export default function EventScreen() {
         busy={busy}
       />
 
-      {gameRecap && gameRecap.eventId === event.id ? <GameRecapCard recap={gameRecap} /> : null}
+      {gameRecap && gameRecap.eventId === event.id ? (
+        <GameRecapCard key={gameRecap.eventId} recap={gameRecap} />
+      ) : null}
 
       {showHostTurn ? (
         <HostTurnCard

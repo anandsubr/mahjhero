@@ -166,8 +166,8 @@ export default function GameRecapCard({ recap }: { recap: GameRecap }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 20, gap: space[3] },
-  heading: { fontFamily: type.heading, fontSize: 22, color: colors.text },
+  card: { borderRadius: 24, gap: space[3] },
+  heading: { fontFamily: type.heading, fontSize: type.size.bodyLarge, color: colors.text },
   milestone: { fontFamily: type.bodySemiBold, fontSize: type.size.body, lineHeight: 24, color: colors.text },
   section: { gap: space[1] },
   label: { fontFamily: type.bodySemiBold, fontSize: 16, color: colors.textMuted },
