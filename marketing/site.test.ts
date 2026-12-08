@@ -8,10 +8,19 @@ import { describe, expect, it } from 'vitest';
 const ROOT = __dirname;
 const ORIGIN = 'https://mahjhero.com';
 
-// Task 5 adds Home, the guide and the FAQ here.
-export const PAGES = ['privacy/index.html', 'terms/index.html', 'sparrows/index.html'];
-// Pages on disk that are not yet on the new foundation. Task 5 removes index.html.
-export const PENDING = ['index.html'];
+export const PAGES = [
+  'index.html',
+  'guides/holiday-mahj-night/index.html',
+  'faq/index.html',
+  'privacy/index.html',
+  'terms/index.html',
+  'sparrows/index.html',
+];
+
+// Pages whose src prefix is not their folder path (the plan names them).
+const SRC_PREFIX: Record<string, string> = {
+  'guides/holiday-mahj-night/index.html': 'holiday_guide',
+};
 
 const APP_STORE_URL = 'https://apps.apple.com/us/app/mahjhero/id6815835948';
 // Phrases that may contain a forbidden word. Stripped before the regex runs.
@@ -60,8 +69,9 @@ describe('marketing pages', () => {
       it('has exactly one primary button: Host a Mahj Night, with a valid CTA href', () => {
         const prim = html.match(/<a\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>[\s\S]*?<\/a>/g) ?? [];
         expect(prim).toHaveLength(1);
-        expect(prim[0].replace(/<[^>]+>/g, '').trim()).toBe('Host a Mahj Night');
-        expect(attr(prim[0], 'href')).toMatch(CTA_RE);
+        const [cta = ''] = prim;
+        expect(cta.replace(/<[^>]+>/g, '').trim()).toBe('Host a Mahj Night');
+        expect(attr(cta, 'href')).toMatch(CTA_RE);
         expect(html.match(/\bbtn-primary\b/g)).toHaveLength(1);
       });
 
@@ -110,7 +120,7 @@ describe('marketing pages', () => {
       });
 
       it('has the header CTA src for this page', () => {
-        const dir = page.split('/').slice(0, -1).join('_').replace(/-/g, '_') || 'home';
+        const dir = SRC_PREFIX[page] ?? (page.split('/').slice(0, -1).join('_').replace(/-/g, '_') || 'home');
         const prim = html.match(/<a\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>/)![0];
         expect(attr(prim, 'href')).toMatch(new RegExp(`\\?src=${dir}_header$`));
       });
@@ -131,8 +141,8 @@ describe('marketing pages', () => {
     });
   }
 
-  it('every index.html on disk is in PAGES or PENDING', () => {
-    expect(diskPages().sort()).toEqual([...PAGES, ...PENDING].sort());
+  it('every index.html on disk is in PAGES', () => {
+    expect(diskPages().sort()).toEqual([...PAGES].sort());
   });
 
   it('sitemap lists exactly the pages that exist', () => {

@@ -2,750 +2,115 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>MahjHero — Your club's table, always set.</title>
-<meta name="description" content="MahjHero is the seat-by-seat scheduler for American Mahjong clubs and private games — book with friends, an auto-promoting waitlist, on-arrival check-in, and a club leaderboard." />
-<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23c67139'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23f5ead8'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E" />
-<!-- og:url assumes the registered mahjhero.com domain -- update if the page is hosted elsewhere -->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>MahjHero — Host a mahj night. Keep the group going.</title>
+<meta name="description" content="Host a Mahj Night: pick a night and a place, text your friends a link, and they RSVP without the app. Tables of four, a waitlist, and a way to keep the group playing after." />
+<link rel="canonical" href="https://mahjhero.com/" />
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23df7a55'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%232a2321'%3E%E4%B8%AD%3C/text%3E%3C/svg%3E" />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://mahjhero.com/" />
-<meta property="og:title" content="MahjHero — Your club's table, always set." />
-<meta property="og:description" content="MahjHero is the seat-by-seat scheduler for American Mahjong clubs and private games — book with friends, an auto-promoting waitlist, on-arrival check-in, and a club leaderboard." />
-<meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="MahjHero — Your club's table, always set." />
-<meta name="twitter:description" content="MahjHero is the seat-by-seat scheduler for American Mahjong clubs and private games — book with friends, an auto-promoting waitlist, on-arrival check-in, and a club leaderboard." />
+<meta property="og:title" content="Host a mahj night. Keep the group going." />
+<meta property="og:description" content="Pick a night, text your friends a link, and they RSVP without the app. Free with MahjHero." />
+<meta property="og:image" content="https://mahjhero.com/assets/og/home.png" />
+<meta name="twitter:card" content="summary_large_image" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Caprasimo&family=Figtree:wght@400;600;700&display=swap" rel="stylesheet" />
-<style>
-  :root {
-    --bg: #f5ead8;
-    --surface: #ebddc5;
-    --text: #201e1d;
-    --text-muted: #676158;
-    --text-label: #605b55;
-    --accent: #c67139;
-    --accent-100: #fff2eb;
-    --accent-200: #ffe1d0;
-    --accent-300: #ffc6a5;
-    --accent-700: #8c491a;
-    --accent-800: #643312;
-    --accent2: #7a8a5e;
-    --accent2-100: #f0fae1;
-    --accent2-200: #e1eecc;
-    --accent2-600: #728157;
-    --accent2-700: #56633f;
-    --accent2-800: #3d472b;
-    --neutral-200: #eee7db;
-    --neutral-300: #dcd3c4;
-    --neutral-900: #2e2b25;
-    --divider: rgba(32, 30, 29, 0.16);
-    --radius-sm: 8px;
-    --radius-md: 16px;
-    --radius-lg: 28px;
-    --radius-card: 32px;
-    --radius-pill: 999px;
-    --shadow-sm: 0 1px 2px rgba(46, 43, 37, 0.14);
-    --shadow-md: 0 3px 10px rgba(46, 43, 37, 0.16);
-    --shadow-lg: 0 12px 32px rgba(46, 43, 37, 0.22);
-    --font-heading: 'Caprasimo', Georgia, serif;
-    --font-body: 'Figtree', -apple-system, sans-serif;
-  }
-
-  * { box-sizing: border-box; }
-
-  html { scroll-behavior: smooth; }
-
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
-    font-family: var(--font-body);
-    font-size: 18px;
-    line-height: 1.6;
-  }
-
-  img, svg { max-width: 100%; display: block; }
-
-  .wrap {
-    max-width: 960px;
-    margin: 0 auto;
-    padding: 0 26px;
-  }
-
-  section { padding: 70px 0; }
-
-  h1, h2, h3 {
-    font-family: var(--font-heading);
-    font-weight: 400;
-    color: var(--text);
-    margin: 0;
-  }
-
-  p { margin: 0; }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--font-body);
-    font-weight: 700;
-    font-size: 18px;
-    padding: 16px 32px;
-    border-radius: var(--radius-pill);
-    text-decoration: none;
-    cursor: pointer;
-    border: none;
-  }
-
-  .btn-primary {
-    background: var(--accent);
-    color: var(--accent-100);
-    box-shadow: var(--shadow-md);
-  }
-
-  .btn-secondary {
-    background: transparent;
-    color: var(--text);
-    border: 1px solid var(--divider);
-  }
-
-  .btn-store {
-    background: var(--neutral-900);
-    color: var(--bg);
-    box-shadow: var(--shadow-md);
-    justify-content: flex-start;
-    gap: 8.8px;
-    padding: 12px 22px;
-  }
-  .store-icon { flex-shrink: 0; }
-  .store-btn-text { display: flex; flex-direction: column; line-height: 1.25; text-align: left; }
-  .store-btn-kicker { font-family: var(--font-body); font-weight: 400; font-size: 12px; opacity: 0.8; }
-
-  .card {
-    background: var(--surface);
-    border-radius: var(--radius-card);
-    padding: 26px;
-    box-shadow: var(--shadow-sm);
-  }
-
-  /* HERO_STYLES */
-  .hero { padding: 60px 0 70px; }
-  .hero-inner { display: flex; flex-direction: column; gap: 26px; }
-  .wordmark {
-    font-family: var(--font-heading);
-    font-size: 28px;
-    color: var(--text);
-  }
-  .wordmark-accent { color: var(--accent); }
-  .hero-tiles { display: flex; align-items: flex-end; gap: 8.8px; }
-  .tile {
-    width: 52px;
-    height: 70px;
-    border-radius: 15px;
-    background: var(--surface);
-    border-bottom: 5px solid var(--neutral-200);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: var(--shadow-sm);
-  }
-  .tile-left { transform: rotate(-6deg); }
-  .tile-right { transform: rotate(5deg); }
-  .tile-accent { background: var(--accent); border-bottom-color: var(--accent-700); }
-  .tile-glyph { font-size: 30px; line-height: 1; color: var(--bg); }
-  .hero-heading { font-size: 50px; line-height: 1.08; max-width: 680px; }
-  .hero-body {
-    font-size: 19px;
-    line-height: 1.55;
-    color: var(--text-muted);
-    max-width: 560px;
-  }
-  .hero-actions { display: flex; gap: 13.2px; flex-wrap: wrap; }
-  .web-link { margin-top: 17.6px; font-size: 16px; color: var(--text-muted); line-height: 1.55; max-width: 460px; }
-  /*
-    accent-700, not the plain accent: #c67139 on this cream ground measures
-    only 3.03:1, under AA's 4.5:1 for 16px body text. The accent is fine as a
-    button GROUND with light text on it (as the store buttons use it) and as
-    large display type, but not as body-size link text. This palette's own
-    notes in lib/theme.ts make the same argument about muted text, and this
-    audience skews older.
-  */
-  .web-link a { color: var(--accent-700); font-weight: 700; text-decoration: none; border-bottom: 1px solid var(--accent-300); }
-
-  /* PROBLEM_STYLES */
-  .problem-inner { display: flex; flex-direction: column; gap: 35.2px; }
-  .problem-heading { font-size: 34px; }
-  .problem-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 22px;
-  }
-  .problem-card-text {
-    font-size: 19px;
-    line-height: 1.6;
-    color: var(--text);
-  }
-  @media (max-width: 680px) {
-    .problem-grid { grid-template-columns: 1fr; }
-  }
-
-  /* ROLE_PICKER_STYLES */
-  .roles-inner { display: flex; flex-direction: column; gap: 35.2px; }
-  .roles-heading { font-size: 34px; max-width: 640px; }
-  .role-tabs { display: flex; gap: 8.8px; flex-wrap: wrap; }
-  .role-tab {
-    font-family: var(--font-body);
-    font-weight: 700;
-    font-size: 16px;
-    padding: 13.2px 22px;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--divider);
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-  }
-  .role-tab.is-active {
-    background: var(--accent);
-    color: var(--accent-100);
-    border-color: var(--accent);
-  }
-  .role-panel[hidden] { display: none; }
-  .role-panel-grid {
-    display: grid;
-    grid-template-columns: 1.1fr 1fr;
-    gap: 26.4px;
-    align-items: start;
-  }
-  .role-panel-heading { font-size: 28px; margin-bottom: 17.6px; }
-  .role-panel-list {
-    margin: 0;
-    padding-left: 20px;
-    color: var(--text);
-    font-size: 18px;
-    line-height: 1.6;
-    display: flex;
-    flex-direction: column;
-    gap: 13.2px;
-  }
-  .role-mock { display: flex; flex-direction: column; gap: 13.2px; }
-  .mock-header { font-family: var(--font-body); font-weight: 700; font-size: 18px; }
-  .mock-row { display: flex; justify-content: space-between; align-items: center; font-size: 16px; color: var(--text-muted); }
-  .mock-pill {
-    background: var(--accent2-100);
-    color: var(--accent2-800);
-    border-radius: var(--radius-pill);
-    padding: 4.4px 13.2px;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .mock-lock {
-    background: var(--accent-200);
-    color: var(--accent-800);
-    border-radius: var(--radius-pill);
-    padding: 4.4px 13.2px;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .mock-list { display: flex; flex-direction: column; gap: 8.8px; }
-  .mock-list-item {
-    background: var(--bg);
-    border-radius: var(--radius-md);
-    padding: 13.2px 17.6px;
-    font-size: 16px;
-    color: var(--text);
-  }
-  .seat-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8.8px;
-  }
-  .seat {
-    border-radius: var(--radius-md);
-    padding: 17.6px;
-    text-align: center;
-    font-size: 16px;
-    font-weight: 700;
-  }
-  .seat-filled { background: var(--neutral-200); color: var(--text); }
-  .seat-you { background: var(--accent); color: var(--accent-100); }
-  .seat-open {
-    background: transparent;
-    border: 1px dashed var(--divider);
-    color: var(--text-muted);
-  }
-  @media (max-width: 680px) {
-    .role-panel-grid { grid-template-columns: 1fr; }
-  }
-
-  /* FEATURES_STYLES */
-  .features-inner { display: flex; flex-direction: column; gap: 35.2px; }
-  .features-heading { font-size: 34px; max-width: 640px; }
-  .features-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 22px;
-  }
-  .feature-card { display: flex; flex-direction: column; gap: 13.2px; }
-  .feature-icon { min-height: 40px; height: auto; display: flex; align-items: center; }
-  .feature-title { font-size: 22px; }
-  .feature-body { font-size: 16px; line-height: 1.55; color: var(--text-muted); }
-  .feature-badge {
-    background: var(--accent2-100);
-    color: var(--accent2-800);
-    border-radius: var(--radius-pill);
-    padding: 4.4px 13.2px;
-    font-size: 14px;
-    font-weight: 700;
-  }
-  .feature-checkrow {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    background: var(--bg);
-    border-radius: var(--radius-sm);
-    padding: 8.8px 13.2px;
-    font-size: 14px;
-  }
-  .feature-checkrow span { color: var(--accent2-600); font-weight: 700; }
-  .leaderboard-mini {
-    display: flex;
-    flex-direction: column;
-    gap: 4.4px;
-    font-size: 14px;
-    color: var(--text);
-    width: 100%;
-  }
-  @media (max-width: 900px) {
-    .features-grid { grid-template-columns: repeat(2, 1fr); }
-  }
-  @media (max-width: 600px) {
-    .features-grid { grid-template-columns: 1fr; }
-  }
-
-  /* FOUNDER_STYLES */
-  .founder-inner { display: flex; }
-  .founder-card { max-width: 680px; margin: 0 auto; }
-  .founder-text {
-    font-size: 19px;
-    line-height: 1.7;
-    color: var(--text);
-    font-style: italic;
-  }
-
-  /* FINAL_CTA_STYLES */
-  .final-cta { background: var(--surface); }
-  .final-cta-inner {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 17.6px;
-  }
-  .final-cta-heading { font-size: 40px; }
-  .final-cta-body { font-size: 18px; color: var(--text-muted); max-width: 480px; }
-
-  /* SPARROWS_STYLES */
-  .sparrows-inner { display: flex; flex-direction: column; gap: 35.2px; }
-  .sparrows-head { display: flex; flex-direction: column; gap: 13.2px; max-width: 640px; }
-  .sparrows-eyebrow { font-size: 14px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--text-label); }
-  .sparrows-heading { font-size: 34px; line-height: 1.15; }
-  .sparrows-body { font-size: 18px; color: var(--text-muted); }
-  .sparrows-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 22px; }
-  .episode { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
-  .episode img { width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; }
-  .episode-body { padding: 22px 26px 26px; display: flex; flex-direction: column; gap: 8.8px; }
-  .episode-number { font-size: 14px; font-weight: 700; color: var(--text-label); }
-  .episode-title { font-size: 24px; line-height: 1.2; }
-  .episode-meta { font-size: 16px; color: var(--text-muted); }
-  /*
-    Buy buttons point at Etsy listings. Leave an href empty until its listing
-    is live: the button hides itself, and when an episode has no live listing
-    yet the "Coming to Etsy soon" note shows instead. The same links appear on
-    marketing/sparrows/index.html -- update both.
-  */
-  .episode-buys { display: flex; flex-wrap: wrap; gap: 8.8px; margin-top: 8.8px; }
-  .btn-buy { font-size: 16px; padding: 12px 22px; }
-  /* accent-700 ground: the plain accent under light text is ~3:1, short of AA at this size */
-  .btn-buy.btn-primary { background: var(--accent-700); }
-  .btn-buy[href=""] { display: none; }
-  .episode-soon { display: none; font-size: 16px; font-weight: 700; color: var(--text-muted); }
-  .episode-buys:not(:has(.btn-buy:not([href=""]))) .episode-soon { display: block; }
-  .sparrows-next { font-size: 16px; color: var(--text-muted); max-width: 640px; }
-  .sparrows-link { color: var(--accent-700); font-weight: 700; text-decoration: none; border-bottom: 1px solid var(--accent-300); }
-  @media (max-width: 680px) {
-    .sparrows-grid { grid-template-columns: 1fr; }
-  }
-
-  /* FOOTER_STYLES */
-  .site-footer { padding: 35.2px 0; }
-  .site-footer-inner {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 13.2px;
-  }
-  .wordmark-small { font-size: 20px; }
-  .footer-links { display: flex; flex-wrap: wrap; gap: 22px; }
-  .footer-contact {
-    font-size: 16px;
-    color: var(--text-muted);
-    text-decoration: none;
-  }
-</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;600;700&display=swap" />
+<link rel="stylesheet" href="/assets/site.css" />
+<script defer src="/_vercel/insights/script.js"></script>
 </head>
 <body>
-  <header class="hero">
-    <div class="wrap hero-inner">
-      <div class="wordmark">Mahj<span class="wordmark-accent">Hero</span></div>
-
-      <div class="hero-tiles" aria-hidden="true">
-        <div class="tile tile-left">
-          <svg width="26" height="40" viewBox="0 0 26 40" fill="none" stroke="#c67139" stroke-width="2.75">
-            <circle cx="13" cy="8" r="4.5" />
-            <circle cx="13" cy="20" r="4.5" />
-            <circle cx="13" cy="32" r="4.5" />
-          </svg>
-        </div>
-        <div class="tile">
-          <svg width="26" height="40" viewBox="0 0 26 40" fill="none" stroke="#728157" stroke-width="2.75" stroke-linecap="round">
-            <path d="M7 6v28M13 6v28M19 6v28" />
-            <path d="M4 14h6M10 14h6M16 14h6M4 26h6M10 26h6M16 26h6" />
-          </svg>
-        </div>
-        <div class="tile tile-accent tile-right">
-          <span class="tile-glyph">中</span>
-        </div>
-      </div>
-
-      <h1 class="hero-heading">One cancellation shouldn&rsquo;t cancel the whole table.</h1>
-      <p class="hero-body">
-        MahjHero is the seat-by-seat scheduler for American Mahjong clubs and
-        private games &mdash; book a seat next to a friend, get offered the
-        next open seat automatically, in queue order, and know who&rsquo;s
-        actually coming.
-      </p>
-
-      <div class="hero-actions">
-        <!-- Replace with the real App Store listing URL once the app is published -->
-        <a class="btn btn-store" href="#" aria-label="Download on the App Store">
-          <svg class="store-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="M7 10l5 5 5-5" />
-            <path d="M5 19h14" />
-          </svg>
-          <span class="store-btn-text"><span class="store-btn-kicker">Download on the</span>App Store</span>
-        </a>
-        <!-- Replace with the real Google Play listing URL once the app is published -->
-        <a class="btn btn-store" href="#" aria-label="Get it on Google Play">
-          <svg class="store-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="M7 10l5 5 5-5" />
-            <path d="M5 19h14" />
-          </svg>
-          <span class="store-btn-text"><span class="store-btn-kicker">Get it on</span>Google Play</span>
-        </a>
-      </div>
-
-      <!--
-        Points at the planned production host for the app itself
-        (app.mahjhero.com); this marketing page is the root, mahjhero.com.
-        Only the .com is held -- an earlier draft assumed a mahjhero.app
-        domain that does not exist. The link starts working the moment that
-        deploy lands, so it needs no edit then. The note is deliberately
-        honest rather than apologetic: the web build is one phone-shaped
-        column at every width, so a laptop visitor gets a narrow app in the
-        middle of a wide screen. Better they know before they click.
-      -->
-      <p class="web-link">
-        Prefer not to install anything?
-        <a href="https://app.mahjhero.com/sign-in">Use MahjHero in your browser</a>
-        &mdash; it works anywhere, though it&rsquo;s built phone-first, so it
-        looks its best on a phone.
-      </p>
-    </div>
-  </header>
-  <section class="problem">
-    <div class="wrap problem-inner">
-      <h2 class="problem-heading">The four-player problem</h2>
-      <div class="problem-grid">
-        <div class="card problem-card">
-          <p class="problem-card-text">
-            One cancellation doesn&rsquo;t cost you a player &mdash; it
-            collapses a whole table, and three other people are told the
-            math doesn&rsquo;t work anymore.
-          </p>
-        </div>
-        <div class="card problem-card">
-          <p class="problem-card-text">
-            Somewhere around 12&ndash;16 members, a group text and a shared
-            spreadsheet stop working. Organizing starts to feel like a
-            part-time job.
-          </p>
+<!-- chrome:header -->
+<header class="site-header">
+  <div class="wrap site-header-inner">
+    <a class="wordmark" href="/">Mahj<span>Hero</span></a>
+    <a class="btn-primary" href="https://app.mahjhero.com/nights/new?src=home_header">Host a Mahj Night</a>
+  </div>
+</header>
+<!-- /chrome:header -->
+<div class="season-strip">
+  <span>Hosting a holiday mahj night this month?</span>
+  <a href="/guides/holiday-mahj-night/">Read the holiday guide</a>
+</div>
+<main>
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <p class="eyebrow">For mahjong hosts</p>
+        <h1>Host a mahj night. Keep the group going.</h1>
+        <p class="lede">Pick a night and a place. MahjHero gives you a link to text your friends, and they RSVP without the app. Tables of four fill up on their own, and when the night is over, the group can keep playing.</p>
+        <div class="cta-row">
+          <a class="btn-secondary" href="https://app.mahjhero.com/nights/new?src=home_hero">Host a Mahj Night</a>
+          <p class="muted">Free. Works in your browser.</p>
         </div>
       </div>
+      <figure class="hero-figure">
+        <div class="phone"><img src="/assets/hero-event.png" width="780" height="1560" alt="A Mahj Night invite on a phone: Holiday Mahj Night, hosted by Ellie, Saturday at 6:30 PM. Table 1 is full, table 2 has 2 of 4, money is quarters, and beginners are welcome." /></div>
+        <figcaption class="phone-caption">What your guests see when they open the link.</figcaption>
+      </figure>
     </div>
   </section>
-  <section class="roles">
-    <div class="wrap roles-inner">
-      <h2 class="roles-heading">Built for whoever&rsquo;s holding the table together</h2>
 
-      <div class="role-tabs" role="tablist" aria-label="Choose your role">
-        <button class="role-tab is-active" role="tab" aria-selected="true" aria-controls="role-panel-organizer" id="role-tab-organizer" data-role="organizer">Club organizer</button>
-        <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-panel-host" id="role-tab-host" data-role="host">Private host</button>
-        <button class="role-tab" role="tab" aria-selected="false" aria-controls="role-panel-player" id="role-tab-player" data-role="player">Player</button>
+  <section class="section">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>From one night to a regular game</h2>
       </div>
-
-      <div class="role-panel is-active" id="role-panel-organizer" role="tabpanel" aria-labelledby="role-tab-organizer">
-        <div class="role-panel-grid">
-          <div class="role-panel-copy">
-            <h3 class="role-panel-heading">Run the club without running yourself ragged</h3>
-            <ul class="role-panel-list">
-              <li>Roster and invite link &mdash; new members join with a tap, no code to type into a group chat.</li>
-              <li>Recurring events &mdash; set the weekly game once and it keeps making itself.</li>
-              <li>Host broadcast &mdash; one message reaches everyone booked for a game, or the whole club.</li>
-            </ul>
-          </div>
-          <div class="role-mock card">
-            <div class="mock-header">Riverside Mahjong Club</div>
-            <div class="mock-row"><span>42 members</span><span class="mock-pill">Host</span></div>
-            <div class="mock-list">
-              <div class="mock-list-item">Tuesday Night &middot; 4 tables</div>
-              <div class="mock-list-item">Thursday Open Play &middot; 2 tables</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="role-panel" id="role-panel-host" role="tabpanel" aria-labelledby="role-tab-host" hidden>
-        <div class="role-panel-grid">
-          <div class="role-panel-copy">
-            <h3 class="role-panel-heading">Same table, smaller circle</h3>
-            <ul class="role-panel-list">
-              <li>Every organizer tool above, sized for six friends instead of sixty.</li>
-              <li>Invite-only games &mdash; visible and joinable only to the people you invite, even if they&rsquo;re not club members yet.</li>
-              <li>No open sign-up &mdash; nobody stumbles into your Tuesday night game by accident.</li>
-            </ul>
-          </div>
-          <div class="role-mock card">
-            <div class="mock-row"><span class="mock-lock">&#128274; Invite-only</span></div>
-            <div class="mock-header">Saturday at Jamie&rsquo;s</div>
-            <div class="mock-list">
-              <div class="mock-list-item">You, Priya, Sam &mdash; confirmed</div>
-              <div class="mock-list-item">Waiting on: Alex</div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="role-panel" id="role-panel-player" role="tabpanel" aria-labelledby="role-tab-player" hidden>
-        <div class="role-panel-grid">
-          <div class="role-panel-copy">
-            <h3 class="role-panel-heading">Find a seat, or hold one for a friend</h3>
-            <ul class="role-panel-list">
-              <li>Book a seat, or book yourself and a specific friend together &mdash; no other app does this.</li>
-              <li>Waitlisted? The next open seat is offered to you automatically, in order &mdash; you just have to say yes.</li>
-              <li>Check in when you arrive &mdash; the host&rsquo;s door list updates itself.</li>
-            </ul>
-          </div>
-          <div class="role-mock card">
-            <div class="mock-header">Table 2 &middot; 4 seats &middot; full</div>
-            <div class="seat-grid">
-              <div class="seat seat-filled">Priya</div>
-              <div class="seat seat-you">You + Jamie</div>
-              <div class="seat seat-filled">Sam</div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section class="features">
-    <div class="wrap features-inner">
-      <h2 class="features-heading">Everything below is live today, not a roadmap slide.</h2>
-      <div class="features-grid">
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <svg width="40" height="28" viewBox="0 0 40 28" fill="none">
-              <rect x="1" y="1" width="16" height="26" rx="4" fill="#c67139" />
-              <rect x="23" y="1" width="16" height="26" rx="4" fill="#ffe1d0" />
-            </svg>
-          </div>
-          <h3 class="feature-title">Book with a friend</h3>
-          <p class="feature-body">Reserve your seat and a specific friend&rsquo;s in one booking &mdash; the one thing every other club app is missing.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <span class="feature-badge">4:32 left</span>
-          </div>
-          <h3 class="feature-title">A waitlist that promotes itself</h3>
-          <p class="feature-body">The moment a seat frees up, it&rsquo;s offered to the next person in line automatically &mdash; no organizer has to referee it.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <div class="feature-checkrow">Priya Patel <span>&#10003;</span></div>
-          </div>
-          <h3 class="feature-title">Check-in on arrival</h3>
-          <p class="feature-body">A host&rsquo;s door list and a member&rsquo;s own self check-in, so nobody&rsquo;s guessing who actually showed up.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <span class="mock-lock">&#128274; Invite-only</span>
-          </div>
-          <h3 class="feature-title">Invite-only private games</h3>
-          <p class="feature-body">Run a game that&rsquo;s visible and joinable only to the people you invite &mdash; club members or not.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <div class="leaderboard-mini">
-              <div>1. Priya &mdash; 428</div>
-              <div>2. Sam &mdash; 402</div>
-              <div>3. You &mdash; 380</div>
-            </div>
-          </div>
-          <h3 class="feature-title">Scoring &amp; club leaderboard</h3>
-          <p class="feature-body">Record points per round and keep an all-time club ranking.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <span class="feature-badge">68 signed up</span>
-          </div>
-          <h3 class="feature-title">Big nights, no table plan</h3>
-          <p class="feature-body">Running sixty or seventy players? Skip the seating chart entirely. People sign up, you set a headcount cap or leave it open, and everyone checks in at the door.</p>
-        </div>
-        <div class="card feature-card">
-          <div class="feature-icon">
-            <div class="feature-checkrow">Priya Patel <span>&#36;</span></div>
-          </div>
-          <h3 class="feature-title">Tick off who&rsquo;s paid</h3>
-          <p class="feature-body">Mark people paid as they arrive, on any game. Cash, Venmo, whatever you already use &mdash; MahjHero just remembers who&rsquo;s settled up, and only you can see it.</p>
-        </div>
-      </div>
-    </div>
-  </section>
-  <section class="founder">
-    <div class="wrap founder-inner">
-      <div class="card founder-card">
-        <p class="founder-text">
-          I built this because our club ran on a group text and a shared
-          spreadsheet, and it broke almost every week &mdash; someone
-          cancelled, the table fell apart, and three more people had to be
-          told the game was off. MahjHero is the tool I wanted: one that
-          treats a four-player table like the fragile thing it actually is.
-        </p>
-      </div>
-    </div>
-  </section>
-  <section class="final-cta">
-    <div class="wrap final-cta-inner">
-      <h2 class="final-cta-heading">Free to use, today.</h2>
-      <p class="final-cta-body">No pricing tiers, no card required &mdash; just a club that finally knows how many seats are actually open.</p>
-      <div class="hero-actions">
-        <!-- Replace with the real App Store listing URL once the app is published -->
-        <a class="btn btn-store" href="#" aria-label="Download on the App Store">
-          <svg class="store-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="M7 10l5 5 5-5" />
-            <path d="M5 19h14" />
-          </svg>
-          <span class="store-btn-text"><span class="store-btn-kicker">Download on the</span>App Store</span>
-        </a>
-        <!-- Replace with the real Google Play listing URL once the app is published -->
-        <a class="btn btn-store" href="#" aria-label="Get it on Google Play">
-          <svg class="store-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3v12" />
-            <path d="M7 10l5 5 5-5" />
-            <path d="M5 19h14" />
-          </svg>
-          <span class="store-btn-text"><span class="store-btn-kicker">Get it on</span>Google Play</span>
-        </a>
-      </div>
-
-      <p class="web-link">
-        Or <a href="https://app.mahjhero.com/sign-in">open it in your browser</a>
-        &mdash; no install, and best on a phone.
-      </p>
-    </div>
-  </section>
-  <section class="sparrows" id="cards">
-    <div class="wrap sparrows-inner">
-      <div class="sparrows-head">
-        <p class="sparrows-eyebrow">Mahjong cards from MahjHero</p>
-        <h2 class="sparrows-heading">Dottie &amp; the Sparrows</h2>
-        <p class="sparrows-body">
-          Four friends, one Thursday table, twenty years of mahjong. Each card
-          in this series is a working American mahjong card and one of their
-          adventures. Get it printed and laminated, or as a PDF to print at
-          FedEx Office or The UPS Store.
-        </p>
-      </div>
-      <div class="sparrows-grid">
-        <article class="card episode">
-          <img src="sparrows/img/brunch.webp" width="1400" height="1045" loading="lazy" alt="The Sparrows at a bistro patio table: Dottie wins, Kiki gasps over a mimosa, Bea butters a croissant and Birdie holds a postcard" />
-          <div class="episode-body">
-            <p class="episode-number">A Sparrows Story &middot; No. 1</p>
-            <h3 class="episode-title">Thursday at the Bistro</h3>
-            <p class="episode-meta">Brunch Club card &middot; 26 hands &middot; Winner: Dottie</p>
-            <div class="episode-buys">
-              <a class="btn btn-primary btn-buy" href="" target="_blank" rel="noopener">Printed card</a>
-              <a class="btn btn-secondary btn-buy" href="" target="_blank" rel="noopener">Printable PDF</a>
-              <p class="episode-soon">Coming to Etsy soon.</p>
-            </div>
-          </div>
+      <div class="blocks">
+        <article class="card block">
+          <h3>Host a night</h3>
+          <ul>
+            <li>Choose the date, the place and how many tables. Each table seats four, you included.</li>
+            <li>Share one link by text. Guests RSVP with their name and email: no app, no account.</li>
+            <li>Everyone with the link sees the area. Only people who say yes see the address.</li>
+            <li>Show the money norm up front: no money, quarters, or your own line.</li>
+          </ul>
         </article>
-        <article class="card episode">
-          <img src="sparrows/img/christmas.webp" width="1400" height="1045" loading="lazy" alt="Christmas Eve at Dottie&rsquo;s: Birdie wins while Dottie clutches her cheeks, Jojo sits on top of the tree holding the star, and Soap is tangled in tinsel" />
-          <div class="episode-body">
-            <p class="episode-number">A Sparrows Story &middot; No. 2</p>
-            <h3 class="episode-title">The Night Jojo Stole the Star</h3>
-            <p class="episode-meta">Christmas card &middot; 27 hands &middot; Winner: Birdie</p>
-            <div class="episode-buys">
-              <a class="btn btn-primary btn-buy" href="" target="_blank" rel="noopener">Printed card</a>
-              <a class="btn btn-secondary btn-buy" href="" target="_blank" rel="noopener">Printable PDF</a>
-              <p class="episode-soon">Coming to Etsy soon.</p>
-            </div>
-          </div>
+        <article class="card block">
+          <h3>Keep the group playing</h3>
+          <ul>
+            <li>The morning after, tap Keep playing? to turn the night into a group. Everyone who said yes comes along.</li>
+            <li>Book seats together with friends from your group.</li>
+            <li>A table one short? The host can tap Call for a 4th.</li>
+            <li>Game full? Join the waitlist. When a seat opens, it goes to the next person in line.</li>
+          </ul>
+        </article>
+        <article class="card block">
+          <h3>Made for new players</h3>
+          <ul>
+            <li>Mark the night Beginners welcome, and guests tell you if they&rsquo;re new, have played or can teach.</li>
+            <li>The seating plan puts someone who can teach at each table.</li>
+            <li>Cue cards in the app: quick reminders for the Charleston, calling and table manners.</li>
+          </ul>
         </article>
       </div>
-      <p class="sparrows-next">
-        Coming next: Kiki&rsquo;s bachelorette and a garden party at Bea&rsquo;s.
-        <a class="sparrows-link" href="/sparrows/">Meet the Sparrows</a>
-      </p>
     </div>
   </section>
-  <footer class="site-footer">
-    <div class="wrap site-footer-inner">
-      <div class="wordmark wordmark-small">Mahj<span class="wordmark-accent">Hero</span></div>
-      <div class="footer-links">
-        <a class="footer-contact" href="/sparrows/">Mahjong cards</a>
-        <a class="footer-contact" href="/privacy/">Privacy</a>
-        <a class="footer-contact" href="/terms/">Terms</a>
-        <a class="footer-contact" href="mailto:hello@mahjhero.com">hello@mahjhero.com</a>
+
+  <section class="section cta-band">
+    <div class="wrap">
+      <h2>Your table is waiting</h2>
+      <p>Set up a night in a few minutes, then send the link. New to hosting? See <a href="/guides/holiday-mahj-night/">how to host a holiday mahj night</a> or read the <a href="/faq/">FAQ</a>.</p>
+      <div class="cta-row">
+        <a class="btn-secondary" href="https://app.mahjhero.com/nights/new?src=home_bottom">Host a Mahj Night</a>
       </div>
     </div>
-  </footer>
-  <script>
-    (function () {
-      var tabs = document.querySelectorAll('.role-tab');
-      var panels = document.querySelectorAll('.role-panel');
-      tabs.forEach(function (tab) {
-        tab.addEventListener('click', function () {
-          tabs.forEach(function (t) {
-            t.classList.remove('is-active');
-            t.setAttribute('aria-selected', 'false');
-          });
-          panels.forEach(function (p) {
-            p.classList.remove('is-active');
-            p.hidden = true;
-          });
-          tab.classList.add('is-active');
-          tab.setAttribute('aria-selected', 'true');
-          var panel = document.getElementById('role-panel-' + tab.dataset.role);
-          panel.classList.add('is-active');
-          panel.hidden = false;
-        });
-      });
-    })();
-  </script>
+  </section>
+</main>
+<!-- chrome:footer -->
+<footer class="site-footer">
+  <div class="wrap site-footer-inner">
+    <p class="footer-brand"><a class="wordmark" href="/">Mahj<span>Hero</span></a> keeps your mahjong table full.</p>
+    <nav class="footer-links" aria-label="Footer">
+      <a href="/">Home</a>
+      <a href="/sparrows/">Dottie &amp; the Sparrows</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/terms/">Terms</a>
+      <a href="https://apps.apple.com/us/app/mahjhero/id6815835948">Get the iPhone app</a>
+      <a href="mailto:hello@mahjhero.com">hello@mahjhero.com</a>
+    </nav>
+  </div>
+</footer>
+<!-- /chrome:footer -->
 </body>
 </html>
