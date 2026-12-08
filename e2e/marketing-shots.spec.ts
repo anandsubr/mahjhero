@@ -67,6 +67,10 @@ function adminClient(): SupabaseClient {
 
 /** A client acting as the signed-in host, so RPCs run under their auth.uid(). */
 function hostClient(accessToken: string): SupabaseClient {
+  const hostname = new URL(SUPABASE_URL).hostname;
+  if (hostname !== '127.0.0.1' && hostname !== 'localhost' && hostname !== '::1') {
+    throw new Error(`Refusing to act as the host against a non-local URL: ${SUPABASE_URL}`);
+  }
   return createClient(SUPABASE_URL, ANON_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
     global: { headers: { Authorization: `Bearer ${accessToken}` } },
@@ -136,7 +140,7 @@ async function createNight(host: Host): Promise<{ clubId: string; eventId: strin
     event_date: NIGHT_DATE,
     start_time: '19:00',
     duration_minutes: 180,
-    place_address: '12 Oak Lane, Suwanee, GA',
+    place_address: '123 Sample Street, Suwanee, GA',
     area_label: 'Suwanee',
     table_count: 2,
     theme: 'dottie',
@@ -195,7 +199,7 @@ test.describe('marketing shots: how hosting works', () => {
     await expect(page.getByText('Host a Mahj Night').first()).toBeVisible();
     await page.getByLabel('Name the night').fill(NIGHT_TITLE);
     await page.getByLabel('Date').fill(NIGHT_DATE);
-    await page.getByLabel('Address').fill('12 Oak Lane, Suwanee, GA');
+    await page.getByLabel('Address').fill('123 Sample Street, Suwanee, GA');
     await page.getByLabel('Area to show on the invite').fill('Suwanee');
     await expect(page.getByLabel('Name the night')).toHaveValue(NIGHT_TITLE);
     await page.getByLabel('Name the night').blur();

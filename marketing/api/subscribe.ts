@@ -25,8 +25,8 @@ type Env = { RESEND_API_KEY?: string; RESEND_AUDIENCE_ID?: string };
 const MAX_BODY_BYTES = 2048;
 const MAX_EMAIL_LENGTH = 254;
 const RESEND_URL = 'https://api.resend.com/contacts';
-const FORM_OK = '/how-hosting-works/?joined=1#tips';
-const FORM_FAIL = '/how-hosting-works/?joined=0#tips';
+const FORM_OK = '/how-hosting-works/?joined=1#tips-joined';
+const FORM_FAIL = '/how-hosting-works/?joined=0#tips-failed';
 
 export function isValidEmail(s: string): boolean {
   return s.length <= MAX_EMAIL_LENGTH && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(s);

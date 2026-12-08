@@ -114,10 +114,39 @@ describe('hosting-tips sign-up', () => {
     expect(form()).not.toBeNull();
   });
 
+  it('drops the no-JavaScript fragment messages, so only the status line speaks', () => {
+    setUp('?joined=1');
+    expect(document.getElementById('tips-joined')).toBeNull();
+    expect(document.getElementById('tips-failed')).toBeNull();
+    setUp('?joined=0');
+    expect(document.getElementById('tips-joined')).toBeNull();
+    expect(document.getElementById('tips-failed')).toBeNull();
+    expect(status().textContent).toBe(FAILED);
+  });
+
   it('says nothing without ?joined=', () => {
     setUp();
     expect(status().textContent).toBe('');
     expect(form()).not.toBeNull();
+  });
+});
+
+describe('sign-up without JavaScript (no script runs)', () => {
+  const CSS = readFileSync(join(__dirname, 'site.css'), 'utf8');
+  const doc = new DOMParser().parseFromString(PAGE, 'text/html');
+
+  it('pre-renders both redirect targets with the exact messages', () => {
+    expect(doc.getElementById('tips-joined')?.textContent).toBe(OK);
+    expect(doc.getElementById('tips-failed')?.textContent).toBe(FAILED);
+    for (const id of ['tips-joined', 'tips-failed']) {
+      expect(doc.getElementById(id)!.closest('#tips')).not.toBeNull();
+      expect(doc.getElementById(id)!.className).toBe('signup-note');
+    }
+  });
+
+  it('hides them by default and reveals each on :target', () => {
+    expect(CSS).toMatch(/\.signup-note\s*\{[^}]*display:\s*none/);
+    expect(CSS).toMatch(/\.signup-note:target\s*\{[^}]*display:\s*block/);
   });
 });
 

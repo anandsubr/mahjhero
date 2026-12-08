@@ -127,16 +127,16 @@ describe('handle', () => {
     const f = fakeFetch();
     const res = await handle(formReq({ email: 'a@b.co', src: 'guide' }), env, f.impl);
     expect(res.status).toBe(303);
-    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=1#tips');
+    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=1#tips-joined');
   });
 
   it('form failures redirect with joined=0', async () => {
     const f = fakeFetch();
     const bad = await handle(formReq({ email: 'nope' }), env, f.impl);
     expect(bad.status).toBe(303);
-    expect(bad.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips');
+    expect(bad.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips-failed');
     const down = await handle(formReq({ email: 'a@b.co' }), env, fakeFetch(500).impl);
-    expect(down.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips');
+    expect(down.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips-failed');
   });
 });
 
@@ -157,7 +157,7 @@ describe('hardening', () => {
     const f = fakeFetch();
     const res = await handle(formReq({ email: 'nope', website: 'x' }), env, f.impl);
     expect(res.status).toBe(303);
-    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=1#tips');
+    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=1#tips-joined');
     expect(f.calls).toHaveLength(0);
   });
 
@@ -165,7 +165,7 @@ describe('hardening', () => {
     const f = fakeFetch();
     const res = await handle(formReq({ email: 'a@b.co', src: 'x'.repeat(3000) }), env, f.impl);
     expect(res.status).toBe(303);
-    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips');
+    expect(res.headers.get('Location')).toBe('/how-hosting-works/?joined=0#tips-failed');
     expect(f.calls).toHaveLength(0);
   });
 
