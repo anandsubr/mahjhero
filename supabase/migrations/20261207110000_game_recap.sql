@@ -67,6 +67,9 @@ as $$
 $$;
 revoke execute on function public.game_recap_allowed(uuid, uuid) from public, anon, authenticated;
 
+/* game_milestones asks "has this person won in this group before" per winner. */
+create index table_rounds_club_winner_idx on public.table_rounds (club_id, winner_profile_id);
+
 create function public.game_milestones(target_event uuid)
 returns text[]
 language plpgsql

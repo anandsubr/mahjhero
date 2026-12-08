@@ -13,7 +13,15 @@
  * dedupe_key makes a repeated or catching-up run free. The two-day cap keeps
  * a game that ended long ago, or a group that turns recaps on later, from
  * being backfilled with stale alerts.
+ *
+ * Only games that ended in the last four days are looked at (the morning
+ * after is at most about a day and a half after the end, plus the two-day
+ * window), so a run never scans every event; events_regular_ends_idx serves
+ * that filter. Only players who are still active members get the alert.
  */
+create index events_regular_ends_idx on public.events (ends_at)
+  where event_type = 'regular' and status = 'published';
+
 create function public.queue_game_recaps()
 returns int
 language plpgsql
@@ -37,7 +45,15 @@ begin
     join public.bookings b
       on b.event_id = e.id
      and b.status = 'confirmed'
-   where d.due_at is not null
+    join public.club_members m
+      on m.club_id = e.club_id
+     and m.profile_id = b.profile_id
+     and m.status = 'active'
+   where e.event_type = 'regular'
+     and e.status = 'published'
+     and e.ends_at <= now()
+     and e.ends_at > now() - interval '4 days'
+     and d.due_at is not null
      and now() >= d.due_at
      and now() < d.due_at + interval '2 days'
   on conflict (dedupe_key) do nothing;

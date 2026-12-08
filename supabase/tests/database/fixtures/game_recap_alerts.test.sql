@@ -1,22 +1,25 @@
 begin;
 set local search_path to extensions, public;
-select plan(9);
+select plan(10);
 
 /*
  * queue_game_recaps (batch 4c-1). Club timezone is UTC so "the morning
  * after" is easy to place: a game that ended 36 hours ago is due between 4
  * and 28 hours ago, inside the 2-day window; one that ended 5 days ago is
- * not. Players: Pia and Quin confirmed, Walt waitlisted.
+ * not. Players: Pia and Quin confirmed, Walt waitlisted, Rhea confirmed but
+ * since removed from the group.
  */
 
 insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-00000000c301', 'gra-pia@example.com', now()),
   ('00000000-0000-0000-0000-00000000c302', 'gra-quin@example.com', now()),
-  ('00000000-0000-0000-0000-00000000c303', 'gra-walt@example.com', now());
+  ('00000000-0000-0000-0000-00000000c303', 'gra-walt@example.com', now()),
+  ('00000000-0000-0000-0000-00000000c304', 'gra-rhea@example.com', now());
 insert into public.profiles (id, display_name) values
   ('00000000-0000-0000-0000-00000000c301', 'Pia Player'),
   ('00000000-0000-0000-0000-00000000c302', 'Quin Player'),
-  ('00000000-0000-0000-0000-00000000c303', 'Walt Wait')
+  ('00000000-0000-0000-0000-00000000c303', 'Walt Wait'),
+  ('00000000-0000-0000-0000-00000000c304', 'Rhea Removed')
 on conflict (id) do nothing;
 
 insert into public.clubs (id, name, slug, timezone, created_by, kind) values
@@ -26,6 +29,8 @@ insert into public.club_members (club_id, profile_id, role) values
   ('c3c3c3c3-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c301', 'host'),
   ('c3c3c3c3-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c302', 'member'),
   ('c3c3c3c3-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c303', 'member');
+insert into public.club_members (club_id, profile_id, role, status) values
+  ('c3c3c3c3-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c304', 'member', 'removed');
 insert into public.venues (id, name, added_by_club_id, created_by) values
   ('5e000000-0000-0000-0000-0000000003a1', 'Pia''s place',
    'c3c3c3c3-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c301');
@@ -61,6 +66,7 @@ $$;
 select pg_temp.book('9e000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-00000000c301');
 select pg_temp.book('9e000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-00000000c302');
 select pg_temp.book('9e000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-00000000c303', 'waitlisted');
+select pg_temp.book('9e000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-00000000c304');
 select pg_temp.book('9e000000-0000-0000-0000-0000000003a2', '00000000-0000-0000-0000-00000000c301');
 
 select is(public.queue_game_recaps(), 2, 'queue_game_recaps_returns_rows_inserted');
@@ -77,6 +83,12 @@ select is(
     where kind = 'game_recap'
       and event_id = '9e000000-0000-0000-0000-0000000003a2'),
   0, 'old_games_not_backfilled');
+
+select is(
+  (select count(*)::int from public.notification_outbox
+    where kind = 'game_recap'
+      and recipient_id = '00000000-0000-0000-0000-00000000c304'),
+  0, 'removed_member_gets_no_alert');
 
 select is(public.queue_game_recaps(), 0, 'queue_is_idempotent');
 

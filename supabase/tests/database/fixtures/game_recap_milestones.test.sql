@@ -1,6 +1,6 @@
 begin;
 set local search_path to extensions, public;
-select plan(36);
+select plan(39);
 
 /*
  * game_recap and its helpers (batch 4c-1).
@@ -18,6 +18,8 @@ select plan(36);
  *   Faye   founding member; first booking on g9
  *   Gina   came to the Mahj Night (going, "I'm new"), joined later, played g2
  *   Wendy  member, waitlisted on g10
+ *   Faye   also has an unanswered invite to g10
+ *   Cleo   member, booked on g10 then cancelled
  *   Otto   not a member
  *   Anna, Beth, Cara, Dana, Erin   joined recently; first game is g10
  *   Yara   host of B, C and D
@@ -32,6 +34,7 @@ insert into auth.users (id, email, email_confirmed_at) values
   ('00000000-0000-0000-0000-00000000c206', 'gr2-wendy@example.com', now()),
   ('00000000-0000-0000-0000-00000000c207', 'gr2-otto@example.com', now()),
   ('00000000-0000-0000-0000-00000000c208', 'gr2-faye@example.com', now()),
+  ('00000000-0000-0000-0000-00000000c209', 'gr2-cleo@example.com', now()),
   ('00000000-0000-0000-0000-00000000c211', 'gr2-anna@example.com', now()),
   ('00000000-0000-0000-0000-00000000c212', 'gr2-beth@example.com', now()),
   ('00000000-0000-0000-0000-00000000c213', 'gr2-cara@example.com', now()),
@@ -47,6 +50,7 @@ insert into public.profiles (id, display_name, skill_level) values
   ('00000000-0000-0000-0000-00000000c206', 'Wendy Wait', null),
   ('00000000-0000-0000-0000-00000000c207', 'Otto Outsider', null),
   ('00000000-0000-0000-0000-00000000c208', 'Faye Founder', null),
+  ('00000000-0000-0000-0000-00000000c209', 'Cleo Cancel', null),
   ('00000000-0000-0000-0000-00000000c211', 'Anna Adams', 'intermediate'),
   ('00000000-0000-0000-0000-00000000c212', 'Beth Baker', null),
   ('00000000-0000-0000-0000-00000000c213', 'Cara Cole', null),
@@ -74,6 +78,7 @@ insert into public.club_members (club_id, profile_id, role, joined_at) values
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c208', 'member', now() - interval '100 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c205', 'member', now() - interval '60 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c206', 'member', now() - interval '100 days'),
+  ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c209', 'member', now() - interval '100 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c211', 'member', now() - interval '20 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c212', 'member', now() - interval '20 days'),
   ('c2c2c2c2-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-00000000c213', 'member', now() - interval '20 days'),
@@ -227,6 +232,25 @@ select pg_temp.book('9e000000-0000-0000-0000-000000000010', p::uuid)
     '00000000-0000-0000-0000-00000000c213', '00000000-0000-0000-0000-00000000c214',
     '00000000-0000-0000-0000-00000000c215']) p;
 select pg_temp.book('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c206', 'waitlisted');
+-- Faye has an unanswered invite to g10 (no seat held); Cleo booked and cancelled.
+with g as (
+  insert into public.booking_groups (event_id, club_id, created_by)
+  values ('9e000000-0000-0000-0000-000000000010', 'c2c2c2c2-0000-0000-0000-0000000000a1',
+          '00000000-0000-0000-0000-00000000c201')
+  returning id)
+insert into public.bookings (group_id, event_id, club_id, profile_id, booked_by, status, invite_holds_seat)
+select g.id, '9e000000-0000-0000-0000-000000000010', 'c2c2c2c2-0000-0000-0000-0000000000a1',
+       '00000000-0000-0000-0000-00000000c208', '00000000-0000-0000-0000-00000000c201', 'invited', false
+  from g;
+with g as (
+  insert into public.booking_groups (event_id, club_id, created_by, status)
+  values ('9e000000-0000-0000-0000-000000000010', 'c2c2c2c2-0000-0000-0000-0000000000a1',
+          '00000000-0000-0000-0000-00000000c209', 'cancelled')
+  returning id)
+insert into public.bookings (group_id, event_id, club_id, profile_id, status, cancelled_at)
+select g.id, '9e000000-0000-0000-0000-000000000010', 'c2c2c2c2-0000-0000-0000-0000000000a1',
+       '00000000-0000-0000-0000-00000000c209', 'cancelled', now() - interval '3 days'
+  from g;
 select pg_temp.book('9e000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-00000000c202');
 select pg_temp.book('9e000000-0000-0000-0000-0000000000b3', '00000000-0000-0000-0000-00000000c220');
 select pg_temp.book('9e000000-0000-0000-0000-0000000000b4', '00000000-0000-0000-0000-00000000c220');
@@ -298,6 +322,12 @@ reset role;
 select is(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c206'),
   null, 'waitlisted_member_gets_null');
+select is(
+  pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c208'),
+  null, 'invited_member_gets_null');
+select is(
+  pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c209'),
+  null, 'cancelled_booking_gets_null');
 select isnt(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c201'),
   null, 'organizer_without_booking_sees_recap');
@@ -352,6 +382,11 @@ select is(
 select is(
   pg_temp.recap_as('9e000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-00000000c201')->'next_game'->>'id',
   '9e000000-0000-0000-0000-000000000025', 'organizer_next_game_includes_invite_only_game');
+-- Group D has nothing coming up.
+select ok(
+  (select r is not null and r->'next_game' = 'null'::jsonb
+     from pg_temp.recap_as('9e000000-0000-0000-0000-0000000d0025', '00000000-0000-0000-0000-00000000c220') r),
+  'next_game_null_without_upcoming_game');
 
 -- ---- Milestones -----------------------------------------------------------
 select ok(
