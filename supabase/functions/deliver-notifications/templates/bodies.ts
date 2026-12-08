@@ -83,15 +83,23 @@ const NEED_A_FOURTH_FOOTER = (club: string) =>
 const BROADCAST_FOOTER = (club: string) =>
   `You're getting this because you're a member of ${club}. Messages like this from your hosts can't be turned off, but quiet hours in your notification settings can hold them until morning.`;
 
+/**
+ * `season_recap` is in the never-held quiet class, so quiet hours don't hold
+ * it, and there is no per-member control. The only real off switch is the
+ * group's Recaps toggle in Group settings, which hosts control.
+ */
+const RECAP_FOOTER = (club: string) =>
+  `You're getting this because you're a member of ${club}. Hosts can turn recaps off in Group settings.`;
+
 const REMINDER_FOOTER =
   "You're getting this because you have a seat at this game. Reminders for games you've booked can't be switched off.";
 
 /**
- * Reached only when `row.kind` isn't one of the nineteen cases below. For a
+ * Reached only when `row.kind` isn't one of the twenty-two cases below. For a
  * genuine `RenderRow` that's impossible by type, which is the point: the
  * parameter type is `never`, so TypeScript narrows `row.kind` to `never`
  * in the `default:` branch below only when every member of `OutboxKind`
- * has its own `case`. Delete a case, or add a seventeenth kind without one,
+ * has its own `case`. Delete a case, or add a twenty-third kind without one,
  * and the call site fails to compile instead of silently falling through
  * — the same guarantee `tsc` gave for free before this function had a
  * `default:` at all, just recovered explicitly.
@@ -460,10 +468,13 @@ export function bodyFor(
       const winnersText =
         winners > 0 ? `, ${winners} different ${winners === 1 ? 'winner' : 'winners'}` : '';
       let headline = 'Your recap';
+      const label = payloadText(row, 'label');
       if (row.payload.kind === 'year') {
         headline = 'Your year of mahj';
+      } else if (label.startsWith('Your ')) {
+        headline = label;
       } else {
-        const season = payloadText(row, 'label').split(/\s+/)[0]?.toLowerCase();
+        const season = label.split(/\s+/)[0]?.toLowerCase();
         if (season) headline = `Your ${season} recap`;
       }
       return {
@@ -471,7 +482,7 @@ export function bodyFor(
         headline,
         paragraphs: [`${row.club_name}: ${gamesText}${winnersText}.`],
         cta: { label: 'See the recap', url: `${appUrl}/clubs/${row.club_id}/games` },
-        footerNote: needAFourthFooter,
+        footerNote: RECAP_FOOTER(row.club_name),
       };
     }
 

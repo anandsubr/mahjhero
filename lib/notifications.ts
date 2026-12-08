@@ -132,6 +132,7 @@ function unhandledKind(kind: never): never {
 function seasonRecapHeadline(payload: Record<string, unknown>): string {
   if (payload.kind === 'year') return 'Your year of mahj';
   const label = typeof payload.label === 'string' ? payload.label.trim() : '';
+  if (label.startsWith('Your ')) return label;
   const season = label.split(/\s+/)[0]?.toLowerCase();
   return season ? `Your ${season} recap` : 'Your recap';
 }
