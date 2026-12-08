@@ -109,6 +109,25 @@ beforeEach(() => {
 });
 
 describe('the event page', () => {
+  it('footer hidden for host, shown for guest and signed-out visitors', async () => {
+    const FOOTER = 'Made with MahjHero · Host your own Mahj Night';
+    const first = render(<EventPageScreen />);
+    expect(await screen.findByText('Friday Mahj')).toBeTruthy();
+    expect(screen.getByText(FOOTER)).toBeTruthy();
+    first.unmount();
+
+    fetchEventPage.mockResolvedValue({ page: GUEST, error: null });
+    const second = render(<EventPageScreen />);
+    expect(await screen.findByText('Friday Mahj')).toBeTruthy();
+    expect(screen.getByText(FOOTER)).toBeTruthy();
+    second.unmount();
+
+    fetchEventPage.mockResolvedValue({ page: HOST, error: null });
+    render(<EventPageScreen />);
+    expect(await screen.findByText('Friday Mahj')).toBeTruthy();
+    expect(screen.queryByText(FOOTER)).toBeNull();
+  });
+
   it('shows the public view: no address, no guest list, an RSVP form', async () => {
     render(<EventPageScreen />);
     expect(await screen.findByText('Friday Mahj')).toBeTruthy();
