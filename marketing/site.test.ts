@@ -40,6 +40,14 @@ function diskPages(dir = ''): string[] {
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 const CTA_RE = /^https:\/\/app\.mahjhero\.com\/nights\/new\?src=([a-z0-9_]{1,40})$/;
 const SRC_RE = /^[a-z0-9_]{1,40}$/;
+const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** Removes allowed phrases whole-word only, so "Brunch Clubs" is not excused. */
+export function stripAllowed(text: string): string {
+  return ALLOWED_PHRASES.reduce(
+    (a, p) => a.replace(new RegExp('\\b' + escapeRe(p) + '\\b(?![a-z\'\u2019])', 'gi'), ' '),
+    text,
+  );
+}
 const FORBIDDEN = /\bclubs?\b|organi[sz]er|NMJL|\bofficial\b/i;
 
 function block(html: string, name: string): string | null {
@@ -110,7 +118,7 @@ describe('marketing pages', () => {
       });
 
       it('has no forbidden words in visible text, head copy or alt text', () => {
-        const strip = (t: string) => ALLOWED_PHRASES.reduce((a, p) => a.split(p).join(' '), t);
+        const strip = stripAllowed;
         const metas = (html.match(/<meta\b[^>]*>/g) ?? [])
           .filter((t) => /^(description|og:.*|twitter:.*)$/.test(attr(t, 'name') ?? attr(t, 'property') ?? ''))
           .map((t) => attr(t, 'content') ?? '');
@@ -154,5 +162,13 @@ describe('marketing pages', () => {
 
   it('vercel.json uses clean URLs with trailing slashes', () => {
     expect(JSON.parse(read('vercel.json'))).toEqual({ cleanUrls: true, trailingSlash: true });
+  });
+});
+
+describe('forbidden-word allowlist', () => {
+  it('excuses "Brunch Club" but still flags "Brunch Clubs"', () => {
+    expect(stripAllowed('Our Brunch Club meets')).not.toMatch(FORBIDDEN);
+    expect(stripAllowed('Our Brunch Clubs meet')).toMatch(FORBIDDEN);
+    expect(stripAllowed('A Brunch Club and a club')).toMatch(FORBIDDEN);
   });
 });
