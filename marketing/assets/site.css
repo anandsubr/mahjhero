@@ -87,8 +87,8 @@ a:focus-visible, .btn-primary:focus-visible, .btn-secondary:focus-visible { outl
 .page ul { padding-left: 22px; margin: 0 0 12px; }
 .page li { margin-bottom: 8px; }
 .page a { font-weight: 600; }
-.meta { color: var(--color-neutral-700); margin-bottom: 28px; }
-.note { background: var(--color-surface); border-radius: 16px; padding: 16px 20px; }
+.page .meta { color: var(--color-neutral-700); margin-bottom: 28px; }
+.page .note { background: var(--color-surface); border-radius: 16px; padding: 16px 20px; }
 
 /* Footer */
 .site-footer { border-top: 1px solid var(--color-divider); background: var(--color-surface); margin-top: 32px; }

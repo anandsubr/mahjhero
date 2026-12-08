@@ -1,7 +1,7 @@
 // @vitest-environment node
 // Guard over the static marketing pages. Every page in PAGES must carry the
 // shared chrome, exactly one primary CTA, the SEO tags and no club-era words.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -10,6 +10,23 @@ const ORIGIN = 'https://mahjhero.com';
 
 // Task 5 adds Home, the guide and the FAQ here.
 export const PAGES = ['privacy/index.html', 'terms/index.html', 'sparrows/index.html'];
+// Pages on disk that are not yet on the new foundation. Task 5 removes index.html.
+export const PENDING = ['index.html'];
+
+const APP_STORE_URL = 'https://apps.apple.com/us/app/mahjhero/id6815835948';
+// Phrases that may contain a forbidden word. Stripped before the regex runs.
+const ALLOWED_PHRASES = ['Brunch Club'];
+
+function diskPages(dir = ''): string[] {
+  const out: string[] = [];
+  for (const e of readdirSync(join(ROOT, dir), { withFileTypes: true })) {
+    if (e.name === '.vercel' || e.name === 'node_modules') continue;
+    const rel = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) out.push(...diskPages(rel));
+    else if (e.name === 'index.html') out.push(rel);
+  }
+  return out;
+}
 
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 const CTA_RE = /^https:\/\/app\.mahjhero\.com\/nights\/new\?src=([a-z0-9_]{1,40})$/;
@@ -82,8 +99,29 @@ describe('marketing pages', () => {
         }
       });
 
-      it('has no forbidden words in visible text', () => {
-        expect(visibleText(html)).not.toMatch(FORBIDDEN);
+      it('has no forbidden words in visible text, head copy or alt text', () => {
+        const strip = (t: string) => ALLOWED_PHRASES.reduce((a, p) => a.split(p).join(' '), t);
+        const metas = (html.match(/<meta\b[^>]*>/g) ?? [])
+          .filter((t) => /^(description|og:.*|twitter:.*)$/.test(attr(t, 'name') ?? attr(t, 'property') ?? ''))
+          .map((t) => attr(t, 'content') ?? '');
+        const alts = [...html.matchAll(/\balt="([^"]*)"/g)].map((m) => m[1]);
+        const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? '';
+        for (const t of [visibleText(html), title, ...metas, ...alts]) expect(strip(t)).not.toMatch(FORBIDDEN);
+      });
+
+      it('has the header CTA src for this page', () => {
+        const dir = page.split('/').slice(0, -1).join('_').replace(/-/g, '_') || 'home';
+        const prim = html.match(/<a\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>/)![0];
+        expect(attr(prim, 'href')).toMatch(new RegExp(`\\?src=${dir}_header$`));
+      });
+
+      it('links only to the App Store (never Google Play) for the app', () => {
+        const hrefs = [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+        const store = hrefs.filter((h) => h.includes('apps.apple.com'));
+        expect(store.length).toBeGreaterThan(0);
+        for (const h of store) expect(h).toBe(APP_STORE_URL);
+        expect(hrefs.filter((h) => h.includes('play.google.com'))).toEqual([]);
+        expect(html).toContain('>Get the iPhone app</a>');
       });
 
       it('links the stylesheet and Vercel Web Analytics', () => {
@@ -93,10 +131,14 @@ describe('marketing pages', () => {
     });
   }
 
+  it('every index.html on disk is in PAGES or PENDING', () => {
+    expect(diskPages().sort()).toEqual([...PAGES, ...PENDING].sort());
+  });
+
   it('sitemap lists exactly the pages that exist', () => {
     const xml = read('sitemap.xml');
     const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort();
-    const want = PAGES.map((p) => `${ORIGIN}/${p.replace(/index\.html$/, '')}`).sort();
+    const want = diskPages().map((p) => `${ORIGIN}/${p.replace(/index\.html$/, '')}`).sort();
     expect(locs).toEqual(want);
   });
 
