@@ -465,15 +465,15 @@ export default function ClubSettingsScreen() {
 
       <View style={styles.gameModeRow}>
         <View style={styles.flex}>
-          <Text style={styles.codeText}>Game recaps</Text>
+          <Text style={styles.codeText}>Recaps</Text>
           <Text style={styles.help}>
-            The morning after each game, players see who won and what's next.
+            After each game and at the end of each season, members see a recap.
           </Text>
         </View>
         <Toggle
           value={club.recaps_enabled !== false}
           onValueChange={onToggleRecaps}
-          accessibilityLabel="Game recaps"
+          accessibilityLabel="Recaps"
         />
       </View>
 

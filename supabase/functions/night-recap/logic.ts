@@ -178,3 +178,93 @@ export function shapeGameRecap(raw: Record<string, unknown>, photoUrls: string[]
       : null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// The season recap (batch 4c-2): a group's season or year share image.
+// ---------------------------------------------------------------------------
+
+/** The image shows at most this many photos, in a 2×2 grid. */
+export const SEASON_PHOTO_LIMIT = 4;
+
+export type SeasonStats = {
+  games: number;
+  winners: number;
+  new_members: number;
+  most_hosted: { names: string[]; count: number } | null;
+};
+
+/** The season recap as the image route receives it. Photos are signed URLs only. */
+export type SeasonRecap = {
+  kind: 'season' | 'year';
+  label: string;
+  group_name: string;
+  theme_id: string | null;
+  stats: SeasonStats;
+  photos: string[];
+};
+
+export type SeasonRecapQuery = { season: string; key: string | null };
+
+/** GET ?season=<uuid>&k=<recap key>. Null when the season isn't a uuid. */
+export function parseSeasonRecapQuery(params: URLSearchParams): SeasonRecapQuery | null {
+  const season = cleanUuid(params.get('season'));
+  if (!season) return null;
+  return { season, key: cleanCredential(params.get('k')) };
+}
+
+/** POST { action: 'season_key', season }. The season recap id, or null. */
+export function parseSeasonKeyRequest(body: unknown): string | null {
+  if (!body || typeof body !== 'object') return null;
+  const b = body as Record<string, unknown>;
+  if (b.action !== 'season_key') return null;
+  return cleanUuid(b.season);
+}
+
+/**
+ * season_recap_image's photo references (in `stats.photos`), at most four.
+ * Season photos are group photos only, so any other bucket is dropped.
+ */
+export function seasonPhotoRefs(raw: Record<string, unknown>): PhotoRef[] {
+  const stats = raw.stats && typeof raw.stats === 'object' ? (raw.stats as Record<string, unknown>) : {};
+  const list = Array.isArray(stats.photos) ? stats.photos : [];
+  const out: PhotoRef[] = [];
+  for (const p of list) {
+    if (!p || typeof p !== 'object') continue;
+    const { bucket, path } = p as Record<string, unknown>;
+    if (bucket !== 'club-media') continue;
+    if (typeof path !== 'string' || path.length === 0 || path.includes('..')) continue;
+    out.push({ bucket, path });
+    if (out.length === SEASON_PHOTO_LIMIT) break;
+  }
+  return out;
+}
+
+/**
+ * season_recap_image's row plus the signed URLs for its photos, cut to the
+ * fields the image needs. stats.photos (the storage paths) is never copied:
+ * paths never leave this function. most_hosted keeps two names at most and
+ * is null unless it names someone with a count.
+ */
+export function shapeSeasonRecap(raw: Record<string, unknown>, photoUrls: string[]): SeasonRecap {
+  const stats = raw.stats && typeof raw.stats === 'object' ? (raw.stats as Record<string, unknown>) : {};
+  const mh = stats.most_hosted && typeof stats.most_hosted === 'object'
+    ? (stats.most_hosted as Record<string, unknown>)
+    : null;
+  const names = (mh && Array.isArray(mh.names) ? mh.names : [])
+    .filter((n): n is string => typeof n === 'string' && n.length > 0)
+    .slice(0, 2);
+  const hostedCount = mh ? num(mh.count) : 0;
+  return {
+    kind: raw.kind === 'year' ? 'year' : 'season',
+    label: str(raw.label),
+    group_name: str(raw.group_name),
+    theme_id: typeof raw.theme_id === 'string' ? raw.theme_id : null,
+    stats: {
+      games: num(stats.games),
+      winners: num(stats.winners),
+      new_members: num(stats.new_members),
+      most_hosted: names.length > 0 && hostedCount > 0 ? { names, count: hostedCount } : null,
+    },
+    photos: photoUrls.filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)).slice(0, SEASON_PHOTO_LIMIT),
+  };
+}

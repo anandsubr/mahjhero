@@ -215,6 +215,53 @@ describe('describeNotification', () => {
     });
   });
 
+  it('describeNotification season_recap fall', () => {
+    const result = describeNotification(
+      row({
+        kind: 'season_recap',
+        club_name: 'Thursday Group',
+        payload: { season_recap_id: 's1', kind: 'season', label: 'Fall 2026', games: 12, winners: 4 },
+      }),
+    );
+    expect(result).toEqual({
+      headline: 'Your fall recap',
+      detail: 'Thursday Group: 12 games, 4 different winners.',
+      href: '/clubs/club-1/games',
+    });
+  });
+
+  it('describeNotification season_recap year', () => {
+    const result = describeNotification(
+      row({
+        kind: 'season_recap',
+        club_name: 'Thursday Group',
+        payload: { season_recap_id: 's2', kind: 'year', label: 'Your year of mahj', games: 40, winners: 6 },
+      }),
+    );
+    expect(result.headline).toBe('Your year of mahj');
+    expect(result.detail).toBe('Thursday Group: 40 games, 6 different winners.');
+  });
+
+  it('describeNotification season_recap singulars and no winners', () => {
+    const one = describeNotification(
+      row({
+        kind: 'season_recap',
+        club_name: 'Thursday Group',
+        payload: { season_recap_id: 's3', kind: 'season', label: 'Winter 2027', games: 1, winners: 1 },
+      }),
+    );
+    expect(one.headline).toBe('Your winter recap');
+    expect(one.detail).toBe('Thursday Group: 1 game, 1 different winner.');
+    const none = describeNotification(
+      row({
+        kind: 'season_recap',
+        club_name: 'Thursday Group',
+        payload: { season_recap_id: 's4', kind: 'season', label: 'Spring 2027', games: 3, winners: 0 },
+      }),
+    );
+    expect(none.detail).toBe('Thursday Group: 3 games.');
+  });
+
   it('booking_cancelled_by_member', () => {
     const result = describeNotification(row({ kind: 'booking_cancelled_by_member', actor_name: 'Ben' }));
     expect(result.headline).toBe('A seat opened up');

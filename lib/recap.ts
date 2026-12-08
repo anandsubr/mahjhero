@@ -80,9 +80,44 @@ export async function fetchGameRecapKey(eventId: string): Promise<string | null>
   }
 }
 
+/**
+ * The season recap's share image (batch 4c-2), drawn by
+ * api/recap/season/[id].ts. Always carries a key for the one snapshot, from
+ * fetchSeasonRecapKey: `${origin}/api/recap/season/<id>?k=<key>`.
+ */
+export function seasonRecapImageUrl(id: string, key: string): string {
+  const query = new URLSearchParams({ k: key });
+  return `${appOrigin()}/api/recap/season/${encodeURIComponent(id)}?${query.toString()}`;
+}
+
+/**
+ * A short-lived key for a season recap's image. Null when this account
+ * isn't an active member of the group (403), or on failure.
+ */
+export async function fetchSeasonRecapKey(id: string): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.functions.invoke('night-recap', {
+      method: 'POST',
+      body: { action: 'season_key', season: id },
+    });
+    if (error) {
+      const status = (error as { context?: { status?: number } }).context?.status;
+      if (status !== 403) console.error('fetchSeasonRecapKey failed', error);
+      return null;
+    }
+    const key = (data as { key?: unknown } | null)?.key;
+    return typeof key === 'string' && key ? key : null;
+  } catch (cause) {
+    console.error('fetchSeasonRecapKey failed', cause);
+    return null;
+  }
+}
+
 const FILE_NAME = 'mahj-night-recap.png';
 /** The file name a game recap's image is shared or saved under. */
 export const GAME_RECAP_FILE_NAME = 'game-recap.png';
+/** The file name a season recap's image is shared or saved under. */
+export const SEASON_RECAP_FILE_NAME = 'season-recap.png';
 
 type WebShareNavigator = Navigator & {
   canShare?: (data: { files?: File[] }) => boolean;
@@ -111,7 +146,7 @@ export type ShareOutcome = 'shared' | 'saved' | 'cancelled' | 'failed';
 
 /**
  * Share a recap image, as `fileName` (a game recap passes
- * GAME_RECAP_FILE_NAME). On web the image file goes to navigator.share when
+ * GAME_RECAP_FILE_NAME, a season recap SEASON_RECAP_FILE_NAME). On web the image file goes to navigator.share when
  * the browser takes files, else it is downloaded. On native the image opens
  * in the browser to save from there -- never shared as a link, because the
  * URL carries the viewer's own credential.

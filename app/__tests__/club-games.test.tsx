@@ -24,6 +24,15 @@ vi.mock('../../lib/my-games', async (importOriginal) => {
   return { ...actual, fetchClubGames: (...a: unknown[]) => fetchClubGames(...a) };
 });
 
+const fetchSeasonRecap = vi.fn();
+vi.mock('../../lib/season-recap', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/season-recap')>()),
+  fetchSeasonRecap: (...a: unknown[]) => fetchSeasonRecap(...a),
+}));
+vi.mock('../../components/hub/SeasonRecapCard', () => ({
+  default: ({ recap }: { recap: { label: string } }) => <div data-testid="season-card">{recap.label}</div>,
+}));
+
 import GamesSection from '../clubs/[id]/(hub)/games';
 import { ClubHubContext } from '../../components/hub/ClubHubContext';
 
@@ -95,6 +104,7 @@ function renderSection(role: ClubRole | null = 'member') {
 beforeEach(() => {
   vi.clearAllMocks();
   serve([], []);
+  fetchSeasonRecap.mockResolvedValue(null);
 });
 
 describe('club Games section', () => {
@@ -256,6 +266,52 @@ describe('club Games section', () => {
       expect(buttons).toHaveLength(1);
       fireEvent.click(buttons[0]);
       expect(push).toHaveBeenCalledWith('/clubs/c1/events/new');
+    });
+  });
+
+  describe('season recap card', () => {
+    const RECAP = { id: 's1', clubId: 'c1', kind: 'season', label: 'Fall 2026', stats: {} };
+
+    it('games tab shows the season card above games', async () => {
+      fetchSeasonRecap.mockResolvedValue(RECAP);
+      serve([game({})]);
+      renderSection();
+      const card = await screen.findByTestId('season-card');
+      const row = await screen.findByText('Strategy night');
+      expect(fetchSeasonRecap).toHaveBeenCalledWith('c1');
+      expect(card.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('no card when rpc returns null', async () => {
+      serve([game({})]);
+      renderSection();
+      await screen.findByText('Strategy night');
+      await waitFor(() => expect(fetchSeasonRecap).toHaveBeenCalled());
+      expect(screen.queryByTestId('season-card')).toBeNull();
+    });
+
+    it('no card on error, and games still load', async () => {
+      fetchSeasonRecap.mockResolvedValue('error');
+      serve([game({})]);
+      renderSection();
+      await screen.findByText('Strategy night');
+      expect(screen.queryByTestId('season-card')).toBeNull();
+    });
+
+    it('a reload error keeps a card already showing', async () => {
+      fetchSeasonRecap.mockResolvedValue(RECAP);
+      renderSection();
+      await screen.findByTestId('season-card');
+      fetchSeasonRecap.mockResolvedValue('error');
+      const callbacks = Array.from(new Set(useFocusEffectSpy.mock.calls.map((c) => c[0] as () => void)));
+      await act(async () => {
+        callbacks.forEach((cb) => cb());
+      });
+      await waitFor(() => expect(fetchSeasonRecap).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId('season-card')).toBeTruthy();
     });
   });
 });

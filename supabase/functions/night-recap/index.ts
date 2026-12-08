@@ -10,9 +10,13 @@ import {
   parseGameRecapQuery,
   parseKeyRequest,
   parseRecapQuery,
+  parseSeasonKeyRequest,
+  parseSeasonRecapQuery,
   photoRefs,
+  seasonPhotoRefs,
   shapeGameRecap,
   shapeRecap,
+  shapeSeasonRecap,
   type PhotoRef,
 } from './logic.ts';
 
@@ -61,6 +65,15 @@ function json(body: unknown, status: number): Response {
  *   POST { action: 'game_key', event }   (signed in)
  *        { key } or 403
  *
+ * And for a group's season or year recap (batch 4c-2), through
+ * season_recap_image and issue_season_recap_key (20261208110000). A season
+ * key is scoped to its snapshot; night and game keys never open one.
+ *
+ *   GET  ?season=<uuid>&k=<season recap key>
+ *        { recap } with up to four photos as signed URLs, or 404
+ *   POST { action: 'season_key', season }   (signed in)
+ *        { key } or 403
+ *
  * Photos are private storage objects: they leave here only as short-lived
  * signed URLs, never as public URLs or storage paths.
  *
@@ -81,6 +94,7 @@ Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === 'GET') {
     const params = new URL(request.url).searchParams;
     if (params.has('event')) return gameRecap(admin, request, params);
+    if (params.has('season')) return seasonRecap(admin, request, params);
     const query = parseRecapQuery(params);
     if (!query) return json({ error: 'not_found' }, 404);
     const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
@@ -110,6 +124,8 @@ Deno.serve(async (request: Request): Promise<Response> => {
   }
   const gameEvent = parseGameKeyRequest(body);
   if (gameEvent) return gameKey(admin, request, gameEvent);
+  const season = parseSeasonKeyRequest(body);
+  if (season) return seasonKey(admin, request, season);
   const token = parseKeyRequest(body);
   if (!token) return json({ error: 'invalid_request' }, 400);
 
@@ -151,6 +167,39 @@ async function gameKey(admin: Admin, request: Request, event: string): Promise<R
   const { data, error } = await admin.rpc('issue_game_recap_key', { target_event: event, viewer });
   if (error) {
     console.error('night-recap: issue_game_recap_key failed', error);
+    return json({ error: 'failed' }, 500);
+  }
+  if (!data) return json({ error: 'forbidden' }, 403);
+  return json({ key: data as string }, 200);
+}
+
+/** GET ?season=…&k=…: a group's season or year recap for its share image. */
+async function seasonRecap(admin: Admin, request: Request, params: URLSearchParams): Promise<Response> {
+  const query = parseSeasonRecapQuery(params);
+  if (!query) return json({ error: 'not_found' }, 404);
+  const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+  const { data, error } = await admin.rpc('season_recap_image', {
+    target: query.season,
+    viewer,
+    recap_key: query.key,
+  });
+  if (error) {
+    console.error('night-recap: season_recap_image failed', error);
+    return json({ error: 'failed' }, 500);
+  }
+  if (!data) return json({ error: 'not_found' }, 404);
+  const raw = data as Record<string, unknown>;
+  const urls = await signPhotos(admin, seasonPhotoRefs(raw));
+  return json({ recap: shapeSeasonRecap(raw, urls) }, 200);
+}
+
+/** POST { action: 'season_key', season }: a 1-hour key for the season's image. */
+async function seasonKey(admin: Admin, request: Request, season: string): Promise<Response> {
+  const viewer = await verifiedViewer(admin, request.headers.get('Authorization'));
+  if (!viewer) return json({ error: 'forbidden' }, 403);
+  const { data, error } = await admin.rpc('issue_season_recap_key', { target: season, viewer });
+  if (error) {
+    console.error('night-recap: issue_season_recap_key failed', error);
     return json({ error: 'failed' }, 500);
   }
   if (!data) return json({ error: 'forbidden' }, 403);

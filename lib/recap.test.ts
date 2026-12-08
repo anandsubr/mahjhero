@@ -18,9 +18,12 @@ import {
   canShareImage,
   fetchGameRecapKey,
   fetchRecapKey,
+  fetchSeasonRecapKey,
   GAME_RECAP_FILE_NAME,
   gameRecapImageUrl,
   recapImageUrl,
+  SEASON_RECAP_FILE_NAME,
+  seasonRecapImageUrl,
   shareRecap,
 } from './recap';
 
@@ -57,6 +60,39 @@ describe('gameRecapImageUrl', () => {
   });
   it('encodes the id and key', () => {
     expect(gameRecapImageUrl('a b', 'x+y')).toBe(`${ORIGIN}/api/recap/game/a%20b?k=x%2By`);
+  });
+});
+
+describe('seasonRecapImageUrl', () => {
+  it('builds /api/recap/season/<id>?k=', () => {
+    const id = '5ea50000-0000-0000-0000-0000000006a1';
+    expect(seasonRecapImageUrl(id, 'k'.repeat(32))).toBe(`${ORIGIN}/api/recap/season/${id}?k=${'k'.repeat(32)}`);
+  });
+  it('encodes the id and key', () => {
+    expect(seasonRecapImageUrl('a b', 'x+y')).toBe(`${ORIGIN}/api/recap/season/a%20b?k=x%2By`);
+  });
+  it('names the shared file', () => {
+    expect(SEASON_RECAP_FILE_NAME).toBe('season-recap.png');
+  });
+});
+
+describe('fetchSeasonRecapKey', () => {
+  const id = '5ea50000-0000-0000-0000-0000000006a1';
+  it('posts the season_key action with the session and returns the key', async () => {
+    invoke.mockResolvedValue({ data: { key: 'k'.repeat(32) }, error: null });
+    expect(await fetchSeasonRecapKey(id)).toBe('k'.repeat(32));
+    expect(invoke).toHaveBeenCalledWith('night-recap', { method: 'POST', body: { action: 'season_key', season: id } });
+  });
+  it('is null on a 403, quietly', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    invoke.mockResolvedValue({ data: null, error: { context: { status: 403 } } });
+    expect(await fetchSeasonRecapKey(id)).toBeNull();
+    expect(log).not.toHaveBeenCalled();
+  });
+  it('is null when the call throws', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    invoke.mockRejectedValue(new Error('offline'));
+    expect(await fetchSeasonRecapKey(id)).toBeNull();
   });
 });
 

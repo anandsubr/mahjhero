@@ -280,15 +280,15 @@ describe('game mode and links', () => {
     await waitFor(() => expect(setDefaultGameMode).toHaveBeenCalledWith('c1', 'invite_only'));
   });
 
-  it('labels Game recaps like the other labelled rows, apart from its help text', async () => {
+  it('labels Recaps like the other labelled rows, apart from its help text', async () => {
     render(<ClubSettingsScreen />);
-    await screen.findByRole('switch', { name: 'Game recaps' });
+    await screen.findByRole('switch', { name: 'Recaps' });
     // react-native-web compiles each style value to an atomic class.
     const font = (el: HTMLElement) => [...el.classList].find((c) => c.startsWith('r-fontFamily-'));
-    const label = font(screen.getByText('Game recaps'));
+    const label = font(screen.getByText('Recaps'));
     expect(label).toBeTruthy();
     expect(label).toBe(font(screen.getByText(/^Group code:/)));
-    expect(label).not.toBe(font(screen.getByText(/The morning after each game/)));
+    expect(label).not.toBe(font(screen.getByText(/After each game and at the end of each season/)));
   });
 
   it('keeps Venues and Import a roster behind Advanced', async () => {

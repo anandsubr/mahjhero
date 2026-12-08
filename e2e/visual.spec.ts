@@ -1019,8 +1019,8 @@ test.describe('signed in', () => {
         await expect(page.getByRole('button', { name: 'Venues' })).toBeVisible();
         await expect(page.getByRole('button', { name: 'Import a roster from a spreadsheet' })).toBeVisible();
         // Batch 4c-1: the recaps switch, on by default.
-        await expect(page.getByText('Game recaps', { exact: true })).toBeVisible();
-        await expect(page.getByRole('switch', { name: 'Game recaps' })).toBeChecked();
+        await expect(page.getByText('Recaps', { exact: true })).toBeVisible();
+        await expect(page.getByRole('switch', { name: 'Recaps' })).toBeChecked();
         await captureScreen(page, vp, `club-settings-${vp.name}.png`, CLUB_CODE_MASK);
       });
 
@@ -1821,6 +1821,132 @@ test.describe('signed in', () => {
         await expect(page.getByText('Which dates work for you?')).toHaveCount(0);
         await expect(page.getByRole('button', { name: shareLabel })).toBeVisible();
         await captureScreen(page, vp, `event-detail-game-recap-bare-${vp.name}.png`, SEAT_AVATAR_MASK);
+      });
+
+      // Batch 4c-2 season recap on the group's Games tab. The card comes from
+      // `season_recap_latest`, which shows the newest snapshot made in the
+      // last 14 days of the database's own clock, so the snapshot takes the
+      // column default for `created_at` (now) and nothing here is date-
+      // relative. The stats are written the way `season_recap_stats` stores
+      // them; the photos are real club-media objects with matching
+      // `club_media` rows, because the reader drops any photo whose row is
+      // gone and the card signs each one itself.
+      const SEASON_PHOTO_FILES = ['img-teal.jpg', 'img-gold.jpg', 'img-green.jpg', 'img-purple.jpg'];
+
+      async function seedSeasonPhotos(admin: ReturnType<typeof fixtureAdminClient>) {
+        const photos: { bucket: string; path: string }[] = [];
+        for (const [index, fileName] of SEASON_PHOTO_FILES.entries()) {
+          const bytes = readFileSync(path.join(__dirname, 'fixtures', 'attachments', fileName));
+          const storagePath = `${seeded.clubId}/photos/${randomUUID()}.jpg`;
+          const { error: uploadError } = await admin.storage
+            .from('club-media')
+            .upload(storagePath, bytes, { contentType: 'image/jpeg' });
+          if (uploadError) throw uploadError;
+          const { error: mediaError } = await admin.from('club_media').insert({
+            club_id: seeded.clubId,
+            kind: 'photo',
+            storage_path: storagePath,
+            file_name: fileName,
+            mime_type: 'image/jpeg',
+            size_bytes: bytes.length,
+            width: 600,
+            height: 800,
+            uploaded_by: userId,
+            created_at: `2026-11-0${index + 1}T18:00:00Z`,
+          });
+          if (mediaError) throw mediaError;
+          photos.push({ bucket: 'club-media', path: storagePath });
+        }
+        return photos;
+      }
+
+      async function insertSeasonRecap(
+        admin: ReturnType<typeof fixtureAdminClient>,
+        row: { kind: 'season' | 'year'; label: string; periodStart: string; periodEnd: string; stats: object },
+      ) {
+        const { error } = await admin.from('season_recaps').insert({
+          club_id: seeded.clubId,
+          kind: row.kind,
+          label: row.label,
+          period_start: row.periodStart,
+          period_end: row.periodEnd,
+          stats: row.stats,
+        });
+        if (error) throw error;
+      }
+
+      // (a) A fall recap with every line and four photos, above one upcoming
+      // game (inside the frozen clock's 120-day window, so the list shows).
+      test(`club games with a season recap at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        const photos = await seedSeasonPhotos(admin);
+        await insertSeasonRecap(admin, {
+          kind: 'season',
+          label: 'Fall 2026',
+          periodStart: '2026-09-22T13:00:00Z',
+          periodEnd: '2026-12-21T14:00:00Z',
+          stats: {
+            games: 14,
+            winners: 6,
+            new_members: 3,
+            most_hosted: { names: ['Mara'], count: 5 },
+            photos,
+          },
+        });
+        await insertGame(admin, 'Tuesday night mahjong', '2026-09-08T23:00:00Z', '2026-09-09T02:00:00Z');
+
+        const shareLabel = await stubRecapKey(page, vp);
+        // The hub's own scroller is not one captureScreen grows, so the
+        // window is tall enough to hold the card, its button and the list.
+        await page.setViewportSize({ width: vp.width, height: 1500 });
+        await page.goto(`/clubs/${seeded.clubId}/games`);
+        await expect(page.getByText('Fall 2026 recap', { exact: true })).toBeVisible();
+        await expect(page.getByText('14 games played', { exact: true })).toBeVisible();
+        await expect(page.getByText('6 different winners', { exact: true })).toBeVisible();
+        await expect(page.getByText('3 new members', { exact: true })).toBeVisible();
+        await expect(page.getByText('Most hosted: Mara (5)', { exact: true })).toBeVisible();
+        await expect(page.getByTestId('season-recap-photo')).toHaveCount(4);
+        await expect(page.getByText('Upcoming', { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: shareLabel })).toBeVisible();
+        await expect
+          .poll(() =>
+            page.evaluate(() =>
+              Array.from(document.images).every((img) => img.complete && img.naturalWidth > 0),
+            ),
+          )
+          .toBe(true);
+        await captureScreen(
+          page,
+          vp,
+          `club-games-season-recap-${vp.name}.png`,
+          [...CLUB_HUB_HEADER_CODE_ROW_MASK, ...SEAT_AVATAR_MASK],
+        );
+      });
+
+      // (b) The year recap: its own title and subline, and no host or winner
+      // lines (nobody hosted twice, nobody won), no photos.
+      test(`club games with a year recap at ${vp.name}`, async ({ page }) => {
+        const admin = fixtureAdminClient();
+        await insertSeasonRecap(admin, {
+          kind: 'year',
+          label: 'Your year of mahj',
+          periodStart: '2026-04-01T13:00:00Z',
+          periodEnd: '2027-04-01T13:00:00Z',
+          stats: { games: 31, winners: 0, new_members: 2, most_hosted: null, photos: [] },
+        });
+
+        const shareLabel = await stubRecapKey(page, vp);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
+        await page.goto(`/clubs/${seeded.clubId}/games`);
+        await expect(page.getByText('Your year of mahj', { exact: true })).toBeVisible();
+        await expect(page.getByText('Before the new card comes out', { exact: true })).toBeVisible();
+        await expect(page.getByText('31 games played', { exact: true })).toBeVisible();
+        await expect(page.getByText('2 new members', { exact: true })).toBeVisible();
+        await expect(page.getByText(/winners?$/)).toHaveCount(0);
+        await expect(page.getByText(/^Most hosted/)).toHaveCount(0);
+        await expect(page.getByTestId('season-recap-photo')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: shareLabel })).toBeVisible();
+        await captureScreen(page, vp, `club-games-year-recap-${vp.name}.png`, CLUB_HUB_HEADER_CODE_ROW_MASK);
       });
 
       // Batch 4b-2 Mix tables: a game of its own so the suggestion has one
