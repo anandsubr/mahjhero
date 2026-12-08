@@ -1,0 +1,106 @@
+// @vitest-environment node
+// Guard over the static marketing pages. Every page in PAGES must carry the
+// shared chrome, exactly one primary CTA, the SEO tags and no club-era words.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = __dirname;
+const ORIGIN = 'https://mahjhero.com';
+
+// Task 5 adds Home, the guide and the FAQ here.
+export const PAGES = ['privacy/index.html', 'terms/index.html', 'sparrows/index.html'];
+
+const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
+const CTA_RE = /^https:\/\/app\.mahjhero\.com\/nights\/new\?src=([a-z0-9_]{1,40})$/;
+const SRC_RE = /^[a-z0-9_]{1,40}$/;
+const FORBIDDEN = /\bclubs?\b|organi[sz]er|NMJL|\bofficial\b/i;
+
+function block(html: string, name: string): string | null {
+  const m = html.match(new RegExp(`<!-- chrome:${name} -->([\\s\\S]*?)<!-- /chrome:${name} -->`));
+  return m ? m[1].trim() : null;
+}
+const normSrc = (s: string) => s.replace(/(\?src=)[a-z0-9_]*/g, '$1SRC').replace(/\s+/g, ' ');
+const attr = (tag: string, name: string) => tag.match(new RegExp(`${name}="([^"]*)"`))?.[1];
+const metaContent = (html: string, key: string, val: string) => {
+  const tag = (html.match(/<meta\b[^>]*>/g) ?? []).find((t) => attr(t, key) === val);
+  return tag ? attr(tag, 'content') : undefined;
+};
+function visibleText(html: string) {
+  return html
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<!--[\s\S]*?-->/g, ' ')
+    .replace(/<[^>]+>/g, ' ');
+}
+
+const chrome = read('_chrome.html');
+
+describe('marketing pages', () => {
+  for (const page of PAGES) {
+    describe(page, () => {
+      const html = read(page);
+
+      it('has exactly one primary button: Host a Mahj Night, with a valid CTA href', () => {
+        const prim = html.match(/<a\b[^>]*class="[^"]*\bbtn-primary\b[^"]*"[^>]*>[\s\S]*?<\/a>/g) ?? [];
+        expect(prim).toHaveLength(1);
+        expect(prim[0].replace(/<[^>]+>/g, '').trim()).toBe('Host a Mahj Night');
+        expect(attr(prim[0], 'href')).toMatch(CTA_RE);
+        expect(html.match(/\bbtn-primary\b/g)).toHaveLength(1);
+      });
+
+      it('gives every app.mahjhero.com link a valid src', () => {
+        const hrefs = [...html.matchAll(/href="(https:\/\/app\.mahjhero\.com[^"]*)"/g)].map((m) => m[1]);
+        expect(hrefs.length).toBeGreaterThan(0);
+        for (const h of hrefs) {
+          const u = new URL(h);
+          expect(u.searchParams.getAll('src')).toHaveLength(1);
+          expect(u.searchParams.get('src')).toMatch(SRC_RE);
+        }
+      });
+
+      it('has title, description, OG tags and a canonical ending in /', () => {
+        expect(html).toMatch(/<title>[^<]+<\/title>/);
+        expect(metaContent(html, 'name', 'description')).toBeTruthy();
+        expect(metaContent(html, 'property', 'og:title')).toBeTruthy();
+        expect(metaContent(html, 'property', 'og:description')).toBeTruthy();
+        const img = metaContent(html, 'property', 'og:image');
+        expect(img).toBeTruthy();
+        const path = new URL(img!, ORIGIN).pathname;
+        expect(path).toMatch(/^\/assets\/og\/[a-z0-9-]+\.png$/);
+        expect(existsSync(join(ROOT, path))).toBe(true);
+        const canon = (html.match(/<link\b[^>]*>/g) ?? []).find((t) => attr(t, 'rel') === 'canonical');
+        expect(canon && attr(canon, 'href')).toMatch(/^https:\/\/mahjhero\.com\/.*\/$|^https:\/\/mahjhero\.com\/$/);
+      });
+
+      it('uses the shared header and footer', () => {
+        for (const name of ['header', 'footer']) {
+          const want = block(chrome, name);
+          const got = block(html, name);
+          expect(want, `_chrome.html ${name}`).toBeTruthy();
+          expect(got, `${page} ${name}`).toBeTruthy();
+          expect(normSrc(got!)).toBe(normSrc(want!));
+        }
+      });
+
+      it('has no forbidden words in visible text', () => {
+        expect(visibleText(html)).not.toMatch(FORBIDDEN);
+      });
+
+      it('links the stylesheet and Vercel Web Analytics', () => {
+        expect(html).toMatch(/<link\b[^>]*href="\/assets\/site\.css"/);
+        expect(html).toContain('/_vercel/insights/script.js');
+      });
+    });
+  }
+
+  it('sitemap lists exactly the pages that exist', () => {
+    const xml = read('sitemap.xml');
+    const locs = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]).sort();
+    const want = PAGES.map((p) => `${ORIGIN}/${p.replace(/index\.html$/, '')}`).sort();
+    expect(locs).toEqual(want);
+  });
+
+  it('vercel.json uses clean URLs with trailing slashes', () => {
+    expect(JSON.parse(read('vercel.json'))).toEqual({ cleanUrls: true, trailingSlash: true });
+  });
+});

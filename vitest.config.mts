@@ -75,7 +75,7 @@ export default defineConfig({
     // failing the whole suite even though every real Vitest test passes.
     // Spread the built-in defaults rather than replacing them outright —
     // `test.exclude` overrides Vitest's default array entirely otherwise.
-    exclude: [...configDefaults.exclude, 'e2e/**'],
+    exclude: [...configDefaults.exclude, 'e2e/**', 'marketing/.vercel/**'],
     env: {
       // Placeholder values so lib/supabase.ts's env-var guard is satisfied
       // when it is imported transitively during unit tests. Real values
